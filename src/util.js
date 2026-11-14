@@ -90,6 +90,40 @@ function lsSet(k, v, opt){
     return false;
   }
 }
+/* v2.62：界面主题（浅色 / 深色）。
+   主题是「全局 UI 偏好」，不属于任何剧目，所以用 LS+'theme' 全局键，不走 pk()。
+   DOM 上只挂 data-theme 一个属性，所有配色由 CSS token 决定，JS 不逐个改样式。
+   写入统一走 lsSet（配额满时按既有约定腾挪配音缓存并提示，不静默丢）。 */
+var THEME_KEY = LS + 'theme';
+function currentTheme(){
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(mode, persist){
+  var m = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', m);
+  try{
+    var mc = document.querySelector('meta[name="theme-color"]');
+    if(!mc){ mc = document.createElement('meta'); mc.setAttribute('name','theme-color'); document.head.appendChild(mc); }
+    mc.setAttribute('content', m === 'dark' ? '#0E1018' : '#F5F6FA');
+  }catch(e){}
+  var target = m === 'dark' ? '浅色' : '深色';
+  var txt = $('themeTxt'), btn = $('btnTheme');
+  if(txt) txt.textContent = target;
+  if(btn){
+    btn.setAttribute('title', '切换到' + target + '模式');
+    btn.setAttribute('aria-label', '切换到' + target + '模式');
+    btn.setAttribute('aria-pressed', m === 'dark' ? 'true' : 'false');
+  }
+  if(persist !== false){
+    lsSet(THEME_KEY, m, { warn:true, msg:'主题偏好没能写入本机（存储已满）：本次切换仍生效，刷新后会回到上次保存的模式' });
+  }
+  return m;
+}
+function toggleTheme(){
+  var m = applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  toast(m === 'dark' ? '已切换到深色模式' : '已切换到浅色模式');
+}
+function initTheme(){ applyTheme(currentTheme(), false); }
 /* v2.53：设定卡本机写入统一收口——原来 7 处各写各的 try/catch(e){}，写失败全静默 */
 function lsSaveAssets(){
   return lsSet(pk('assets'), JSON.stringify(state.assets),

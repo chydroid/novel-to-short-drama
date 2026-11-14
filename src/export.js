@@ -1183,7 +1183,7 @@ function trackAdviceTxt(sz){
     ? '已开「整轨压缩」（导出 .m4a，约 ' + fmtBytes(m4a) + '），比 wav 省 ' + save + '%'
     : '转成压缩版（.m4a 约 ' + fmtBytes(m4a) + '、mp3 约 ' + fmtBytes(mp3) + '）可省 ' + save + '%';
   return '<div style="color:var(--tx3);margin-top:2px">整轨 ' + fmtBytes(wav) + '：' + tip +
-    (wav > 20 * 1024 * 1024 && !on ? '　<span style="color:#B45309">已超 20 MB，建议到设置里开「整轨压缩」</span>' : '') + '</div>';
+    (wav > 20 * 1024 * 1024 && !on ? '　<span style="color:var(--warn-tx)">已超 20 MB，建议到设置里开「整轨压缩」</span>' : '') + '</div>';
 }
 /* v2.18：导出前的即时预览——打完包才发现「范围选错了/导了空包」很浪费时间，
    这里在导出中心实时算出「本次会导出几镜、大概多长、大概多大」，并提示空范围。 */
@@ -1200,7 +1200,7 @@ function updExpPreview(){
   var sizeTxt = '预计体积 <b>' + (sz.approx ? '≈' : '') + fmtBytes(sz.hasAud ? sz.total : sz.text) + '</b>' +
     (sz.hasAud ? '<span style="color:var(--tx3)">（含整轨 ' + fmtBytes(sz.track) + '；不勾整轨约 ' + fmtBytes(sz.text) + '）</span>' : '');
   el.innerHTML = '本次将导出 <b>' + list.length + '</b> / ' + state.shots.length + ' 镜 · 预计时长 <b>' + fmtSec(Math.round(secs)) + '</b> · ' + sizeTxt +
-    (empty ? '　<span style="color:#EF4444">（此范围没有镜头，换个范围再打包）</span>' : '') +
+    (empty ? '　<span style="color:var(--err-tx)">（此范围没有镜头，换个范围再打包）</span>' : '') +
     '　<span style="color:var(--tx3)">范围：' + esc(scopeLabel()) + '</span>' +
     (empty ? '' : sizeBreakTxt(sz) + trackAdviceTxt(sz));
 }

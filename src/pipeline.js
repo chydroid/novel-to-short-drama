@@ -103,8 +103,8 @@ function renderChapters(){
     }
   });
   var sum = '<div class="hint" style="padding:8px 14px 2px">共 ' + state.chapters.length + ' 章 · 已完成 ' + doneN +
-    (badN ? ' · <b style="color:#B3261E">失败 ' + badN + '</b>' : '') +
-    (leftN ? ' · <b style="color:#B46B00">部分完成 ' + leftN + '</b>' : '') +
+    (badN ? ' · <b style="color:var(--err-tx)">失败 ' + badN + '</b>' : '') +
+    (leftN ? ' · <b style="color:var(--warn-tx)">部分完成 ' + leftN + '</b>' : '') +
     ((badN || leftN) ? '（点「开始流水线」只会重跑这些有问题的章）' : '') + '</div>';
   box.innerHTML = sum + state.chapters.map(function(c, i){
     var cls = 'ch' + (c.sel ? ' sel' : '') + (c.st === '完成' ? ' done' : '') + (c.st === '进行中' ? ' on' : '');
@@ -116,7 +116,7 @@ function renderChapters(){
       '<span class="no">'+esc(c.no)+'</span>' +
       '<span class="t">'+esc(c.title)+'</span>' +
       '<span class="n">'+Math.max(1, Math.round(c.len / 1000))+'k字</span>' +
-      (c.adapted ? '<span class="tag" style="font-size:11px;color:#B46B00;background:#FDF6E7;border:1px solid #F5D9A0;border-radius:8px;padding:1px 8px">已剧本化</span>' : '') +
+      (c.adapted ? '<span class="tag" style="font-size:11px;color:var(--warn-tx);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:8px;padding:1px 8px">已剧本化</span>' : '') +
       (c.st ? '<span class="st'+stCls+'">'+esc(c.st)+'</span>' : '') +
       '<span style="flex:1"></span>' +
       '<button class="btn gh sm" data-chact="adapt" title="AI 改写成对白化、强钩子的短剧剧本，拆镜更准">'+(c.adapted ? '重新剧本化' : 'AI 剧本化')+'</button>' +

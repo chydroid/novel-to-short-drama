@@ -167,6 +167,7 @@ function bind(){
       case 'projrename': { var rp = t.getAttribute('data-pid'); if(rp) askInput('重命名剧目', projName(rp) || '剧目').then(function(n){ if(n) renameProject(rp, n); }); break; }
       case 'projdelete': { var dp = t.getAttribute('data-pid'); if(dp) askConfirm('删除剧目「' + (projName(dp) || '') + '」？该剧目下的分镜与设定卡会一并清除（不可恢复）。', '删除', true).then(function(ok){ if(ok) deleteProject(dp); }); break; }
       case 'projclose': closeProjMgr(); closeNewProjDlg(); break;
+      case 'theme': toggleTheme(); break;          /* v2.62：顶栏一键切换浅色 / 深色 */
       case 'serialstop': stopSerial(); break;          /* v2.32：批量跑到一半可以叫停 */
       case 'openshot': setView('gen'); state.expanded[id] = true; renderGenList();
         setTimeout(function(){ var el = document.querySelector('.gen[data-id="'+id+'"]'); if(el) el.scrollIntoView({behavior:'smooth', block:'center'}); }, 80);
@@ -858,6 +859,7 @@ function deleteProject(pid){
 }
 
 function init(){
+  initTheme();                       /* v2.62：同步主题开关文案（属性已由 head 里的引导脚本设好） */
   ensureProjects();                 /* v2.49：先确定当前剧目，再按 pid 命名空间加载数据 */
   ensureBedtime();                  /* v2.57：先恢复睡前故事（多故事索引 + 当前故事正文/音频），再渲染 */
   loadCfg();

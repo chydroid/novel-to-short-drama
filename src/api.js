@@ -846,13 +846,13 @@ function runCandScore(id){
       if(!el) return;
       if(!r){ el.innerHTML = '<span style="opacity:.55">—（取不到像素，未评分）</span>'; return; }
       var rec = (rs.length > 1 && i === bi);
-      var col = r.score >= 70 ? '#4ade80' : (r.score >= 45 ? '#fbbf24' : '#f87171');
+      var col = r.score >= 70 ? 'var(--ok-tx)' : (r.score >= 45 ? 'var(--warn-tx)' : 'var(--err-tx)');
       el.innerHTML = '<b style="color:' + col + ';font-size:14px">' + r.score + '</b> 分' +
         (r.cons != null ? '<span style="opacity:.7"> · 一致性 ' + r.cons + '</span>' : '') +
         (r.safe != null ? '<span style="opacity:.7"> · 构图 ' + r.safe + '</span>' : '') +
         (r.subj != null ? '<span style="opacity:.7"> · 主体 ' + r.subj + '</span>' : '') +
         '<div style="opacity:.8">' + esc(r.tags.length ? r.tags.join('、') : '清晰度 / 曝光 / 色彩均正常') + '</div>' +
-        (rec ? '<div style="color:#4ade80;font-weight:600">'+svgIc('star',13)+' 推荐</div>' : '');
+        (rec ? '<div style="color:var(--ok-tx);font-weight:600">'+svgIc('star',13)+' 推荐</div>' : '');
       var btn = box.querySelector('[data-cbact="pick"][data-i="' + i + '"]');
       if(btn && rec) btn.innerHTML = svgIc('check',13) + ' 选 ' + String.fromCharCode(65 + i) + '（推荐）';
     });

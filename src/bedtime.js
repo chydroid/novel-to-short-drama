@@ -1391,23 +1391,23 @@ function buildBedtimeShell(){
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px;flex-wrap:wrap">'
     + '  <span style="font-size:20px">🌙 儿童睡前故事生成器</span>'
     + '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-    + '    <label style="font-size:13px;color:#9aa">编辑故事：<select id="bed-story-select" style="padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">编辑故事：<select id="bed-story-select" style="padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></select></label>'
     + '    <button id="bed-story-new" class="bed-btn" style="padding:6px 10px">＋ 新建</button>'
     + '    <button id="bed-story-del" class="bed-btn" style="padding:6px 10px">🗑 删除</button>'
     + '  </div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start">'
     + '  <div style="flex:1 1 320px;min-width:280px">'
-    + '    <label style="display:block;font-size:13px;color:#9aa">故事主题</label>'
-    + '    <textarea id="bed-theme" rows="2" placeholder="例如：一只怕黑的小熊，在森林里找星星" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #345;background:#0e1530;color:#e8ecff"></textarea>'
+    + '    <label style="display:block;font-size:13px;color:var(--tx2)">故事主题</label>'
+    + '    <textarea id="bed-theme" rows="2" placeholder="例如：一只怕黑的小熊，在森林里找星星" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></textarea>'
     + '  </div>'
     + '  <div style="flex:1 1 320px;min-width:280px;display:grid;grid-template-columns:1fr 1fr;gap:8px">'
-    + '    <label style="font-size:13px;color:#9aa">适读年龄<select id="bed-age" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>3-5 岁</option><option selected>5-8 岁</option><option>6-10 岁</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">页数<select id="bed-pages" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">画风<select id="bed-art" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>童话水彩绘本</option><option>柔和 3D 卡通</option><option>蜡笔手绘</option><option>国风水墨</option><option>梦幻光影</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">比例<select id="bed-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option value="3:4" selected>3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option><option value="9:16">9:16 手机</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">旁白音色<select id="bed-voice" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>温柔女声</option><option>慈爱爷爷</option><option>柔和男声</option><option>精灵妹妹</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">情绪风格<select id="bed-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>温柔</option><option>神秘</option><option>欢快</option><option>宁静</option><option>俏皮</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">适读年龄<select id="bed-age" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>3-5 岁</option><option selected>5-8 岁</option><option>6-10 岁</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">页数<select id="bed-pages" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">画风<select id="bed-art" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>童话水彩绘本</option><option>柔和 3D 卡通</option><option>蜡笔手绘</option><option>国风水墨</option><option>梦幻光影</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">比例<select id="bed-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="3:4" selected>3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option><option value="9:16">9:16 手机</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">旁白音色<select id="bed-voice" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>温柔女声</option><option>慈爱爷爷</option><option>柔和男声</option><option>精灵妹妹</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">情绪风格<select id="bed-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>温柔</option><option>神秘</option><option>欢快</option><option>宁静</option><option>俏皮</option></select></label>'
     + '  </div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">'
@@ -1422,11 +1422,11 @@ function buildBedtimeShell(){
     + '  <button id="bed-export" class="bed-btn">⬇ 导出绘本</button>'
     + '  <button id="bed-merge" class="bed-btn">④b 合成单视频(ffmpeg)</button>'
     + '</div>'
-    + '<div id="bed-status" style="font-size:13px;color:#8ad;min-height:18px;margin-bottom:6px"></div>'
+    + '<div id="bed-status" style="font-size:13px;color:var(--info);min-height:18px;margin-bottom:6px"></div>'
     + '<div id="bed-charref"></div>'
-    + '<div id="bed-stage" style="display:none;margin:8px 0;padding:10px;border:1px solid #345;border-radius:10px;background:#0b1030">'
+    + '<div id="bed-stage" style="display:none;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
     + '  <img id="bed-stage-img" style="width:100%;max-width:360px;display:block;margin:0 auto;border-radius:8px" alt="绘本">'
-    + '  <div id="bed-stage-cap" style="font-size:13px;color:#cdd;margin:8px 0;text-align:center"></div>'
+    + '  <div id="bed-stage-cap" style="font-size:13px;color:var(--tx);margin:8px 0;text-align:center"></div>'
     + '  <audio id="bed-stage-audio" style="width:100%;display:none"></audio>'
     + '  <div style="display:flex;gap:8px;justify-content:center">'
     + '    <button id="bed-prev" class="bed-btn">‹ 上一页</button>'
@@ -1440,15 +1440,15 @@ function buildBedtimeShell(){
     + '  <div id="bed-vshot-box" style="margin:8px 0">'
     + '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0">'
     + '      <button id="bed-resplit" class="bed-btn">↻ 重新拆镜</button>'
-    + '      <label style="font-size:13px;color:#9aa">镜头数<input id="bed-vshot-n" type="number" min="3" max="24" style="width:56px;padding:5px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></label>'
-    + '      <label style="font-size:13px;color:#9aa">每镜秒数(5-12)<input id="bed-vshot-sec" type="number" min="5" max="12" style="width:56px;padding:5px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></label>'
+    + '      <label style="font-size:13px;color:var(--tx2)">镜头数<input id="bed-vshot-n" type="number" min="3" max="24" style="width:56px;padding:5px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
+    + '      <label style="font-size:13px;color:var(--tx2)">每镜秒数(5-12)<input id="bed-vshot-sec" type="number" min="5" max="12" style="width:56px;padding:5px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
     + '      <button id="bed-vshot-play" class="bed-btn">▶ 连播全部镜头</button>'
-    + '      <span style="font-size:12px;color:#789">首帧取对应绘本页插画，人物/画风与绘本一致</span>'
+    + '      <span style="font-size:12px;color:var(--tx3)">首帧取对应绘本页插画，人物/画风与绘本一致</span>'
     + '    </div>'
-    + '    <div id="bed-vshot-status" style="font-size:13px;color:#8ad;min-height:16px;margin:4px 0"></div>'
+    + '    <div id="bed-vshot-status" style="font-size:13px;color:var(--info);min-height:16px;margin:4px 0"></div>'
     + '    <div id="bed-vshots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:6px"></div>'
     + '  </div>'
-    + '  <div id="bed-video-status" style="font-size:13px;color:#8ad;min-height:16px;margin:4px 0"></div>'
+    + '  <div id="bed-video-status" style="font-size:13px;color:var(--info);min-height:16px;margin:4px 0"></div>'
     + '  <div id="bed-video-clips"></div>'
     + '  <video id="bed-movie" controls style="width:100%;max-width:360px;display:none;margin:6px auto;border-radius:8px"></video>'
     + '</div>'
@@ -1503,7 +1503,7 @@ function buildBedtimeShell(){
   }
   if(!box._styled){
     var st = document.createElement('style');
-    st.textContent = '.bed-btn{padding:7px 12px;border-radius:8px;border:1px solid #3a5;border:1px solid #345;background:#16204a;color:#dfe6ff;cursor:pointer;font-size:13px}.bed-btn:hover{background:#1d2c63}.bed-card{background:#0e1530;border:1px solid #2a3566;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}.bed-card-img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#1a2348}.bed-card-txt{font-size:12px;color:#cdd;padding:8px;min-height:48px}.bed-card-aud{padding:0 8px 8px}.bed-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid #345;background:#16204a;color:#dfe6ff;cursor:pointer;font-size:12px}'
+    st.textContent = '.bed-btn{padding:7px 12px;border-radius:8px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:13px;transition:background .15s var(--ease)}.bed-btn:hover{background:var(--hover)}.bed-card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}.bed-card-img{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--bg2)}.bed-card-txt{font-size:12px;color:var(--tx2);padding:8px;min-height:48px}.bed-card-aud{padding:0 8px 8px}.bed-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:12px}'
     /* 全屏覆盖：内联样式（max-width:360px 等）优先级高于样式表，必须用 !important 才能放大 */
     + '#bed-stage.bed-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:9999!important;background:#000!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:16px!important;border-radius:0!important;border:none!important;margin:0!important}'
     + '#bed-stage.bed-full #bed-stage-img{width:auto!important;height:auto!important;max-width:92vw!important;max-height:72vh!important;object-fit:contain!important;border-radius:12px!important;margin:0 auto!important;display:block!important}'
@@ -1527,16 +1527,16 @@ function renderBedtime(){
   var cr = $('bed-charref');
   if(cr){
     var thumb = bt.charRefURL
-      ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #345;flex:0 0 auto">'
-      : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed #345;display:flex;align-items:center;justify-content:center;color:#789;font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
+      ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:0 0 auto">'
+      : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
     var desc = (bt.charDesc && String(bt.charDesc).trim())
       ? ('主角设定：' + String(bt.charDesc))
       : '点「② 生成绘本插画」会先自动生成一张主角设定图，之后每一页都以它为参考，人物形象全程统一。';
-    cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid #345;border-radius:10px;background:#0b1030">'
+    cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
       + thumb
-      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:#8ad">🎯 角色设定图（人物一致性的关键）</div>'
-      + '<div style="font-size:12px;color:#9aa;line-height:1.5">' + desc
-      + (bt.charRefErr ? ' <span style="color:#f99">上次失败：' + bt.charRefErr + '</span>' : '')
+      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:var(--info)">🎯 角色设定图（人物一致性的关键）</div>'
+      + '<div style="font-size:12px;color:var(--tx2);line-height:1.5">' + desc
+      + (bt.charRefErr ? ' <span style="color:var(--err-tx)">上次失败：' + bt.charRefErr + '</span>' : '')
       + '</div></div>'
       + '<button id="bed-regen-charref" class="bed-btn">' + (bt.charRefURL ? '↻ 重画角色设定' : '🎨 生成角色设定') + '</button>'
       + '</div>';
@@ -1558,22 +1558,22 @@ function renderBedtime(){
   if(vsc && !bt._moviePlaying){
     vsc.innerHTML = '';
     if(!bt.vshots.length){
-      vsc.innerHTML = '<div style="font-size:12px;color:#9aa;padding:8px">尚未拆镜。点「④ 生成短视频」：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
+      vsc.innerHTML = '<div style="font-size:12px;color:var(--tx2);padding:8px">尚未拆镜。点「④ 生成短视频」：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
     }
     bt.vshots.forEach(function(v, i){
       var pg = bt.pages[v.pageIdx];
       var card = document.createElement('div'); card.className = 'bed-card';
-      if(v.vstat === '失败') card.style.borderColor = '#a55';
+      if(v.vstat === '失败') card.style.borderColor = 'var(--err-line)';
       var head = document.createElement('div');
-      head.style.cssText = 'font-size:12px;color:#8ad;padding:8px 8px 2px;line-height:1.5';
+      head.style.cssText = 'font-size:12px;color:var(--info);padding:8px 8px 2px;line-height:1.5';
       head.textContent = '第 ' + v.no + ' 镜 · 第 ' + (v.pageIdx + 1) + ' 页 · ' + v.seconds + 's'
         + (v.shotSize ? ' · ' + v.shotSize : '') + (v.camera ? ' · ' + v.camera : '')
         + (pg && !bedIsRealImg(pg.imgURL) ? ' · 该页无真实插画（将文生视频）' : '');
       var sc = document.createElement('div');
-      sc.style.cssText = 'font-size:12px;color:#cdd;padding:2px 8px;line-height:1.5';
+      sc.style.cssText = 'font-size:12px;color:var(--tx);padding:2px 8px;line-height:1.5';
       sc.textContent = v.scene || v.prompt || '';
       var meta = document.createElement('div');
-      meta.style.cssText = 'font-size:12px;color:#9aa;padding:2px 8px;line-height:1.5';
+      meta.style.cssText = 'font-size:12px;color:var(--tx2);padding:2px 8px;line-height:1.5';
       meta.textContent = (v.amb ? '环境声：' + v.amb + '　' : '') + (v.narration ? '旁白：' + v.narration : '');
       card.appendChild(head); card.appendChild(sc); card.appendChild(meta);
       if(v.vidURL){
@@ -1582,12 +1582,12 @@ function renderBedtime(){
         card.appendChild(vd);
       } else if(v.vstat === '失败'){
         var er = document.createElement('div');
-        er.style.cssText = 'font-size:12px;color:#f99;padding:4px 8px;line-height:1.4';
+        er.style.cssText = 'font-size:12px;color:var(--err-tx);padding:4px 8px;line-height:1.4';
         er.textContent = '第 ' + v.no + ' 镜失败：' + (v.vidErr || '未知错误') + '（可点下方按钮重做此镜）';
         card.appendChild(er);
       } else if(v.vstat === '排队中' || v.vstat === '生成中'){
         var wip = document.createElement('div');
-        wip.style.cssText = 'font-size:12px;color:#8ad;padding:4px 8px';
+        wip.style.cssText = 'font-size:12px;color:var(--info);padding:4px 8px';
         wip.textContent = v.vstat + '…（可关闭页面，任务会在后台继续；刷新后自动恢复进度）';
         card.appendChild(wip);
       }
@@ -1615,16 +1615,16 @@ function renderBedtime(){
     if(planned){
       var h = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0">'
         + '<button id="bed-movie-play" class="bed-btn">▶ 连播全部片段</button>'
-        + '<span style="font-size:12px;color:#9aa">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与③单独下载的 TTS 音色不同）'
-        + (failed ? ' · <span style="color:#f99">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ④ 走新流程）</span>' : '') + '</span></div>';
+        + '<span style="font-size:12px;color:var(--tx2)">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与③单独下载的 TTS 音色不同）'
+        + (failed ? ' · <span style="color:var(--err-tx)">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ④ 走新流程）</span>' : '') + '</span></div>';
       bt.pages.forEach(function(p, pi){
         if(!Array.isArray(p.clips)) return;
         p.clips.forEach(function(u, si){
           if(u){
-            h += '<div style="margin:6px 0"><div style="font-size:12px;color:#9aa">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '</div>'
+            h += '<div style="margin:6px 0"><div style="font-size:12px;color:var(--tx2)">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '</div>'
               + '<video src="' + u + '" controls style="width:100%;max-width:360px;display:block;border-radius:8px"></video></div>';
           } else {
-            h += '<div style="margin:6px 0;padding:6px 8px;border:1px dashed #a55;border-radius:8px;font-size:12px;color:#f99">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '：失败/缺失（旧版数据，重做请用上方新分镜）</div>';
+            h += '<div style="margin:6px 0;padding:6px 8px;border:1px dashed var(--err-line);border-radius:8px;font-size:12px;color:var(--err-tx)">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '：失败/缺失（旧版数据，重做请用上方新分镜）</div>';
           }
         });
       });
@@ -1636,8 +1636,8 @@ function renderBedtime(){
   var mg = $('bed-merged');
   if(mg){
     if(bt.mergedAudioURL){
-      mg.innerHTML = '<div style="margin:8px 0;padding:10px;border:1px solid #345;border-radius:10px;background:#0b1030">'
-        + '<div style="font-size:13px;color:#8ad;margin-bottom:6px">🎧 合成单音频（' + (bt.mergedCount||0) + ' 段，段间 0.3s 停顿）</div>'
+      mg.innerHTML = '<div style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
+        + '<div style="font-size:13px;color:var(--info);margin-bottom:6px">🎧 合成单音频（' + (bt.mergedCount||0) + ' 段，段间 0.3s 停顿）</div>'
         + '<audio id="bed-merged-audio" controls style="width:100%"></audio>'
         + '<button id="bed-merged-dl" class="bed-btn" style="margin-top:8px">⬇ 下载单音频 (WAV)</button>'
         + '</div>';
@@ -1650,19 +1650,19 @@ function renderBedtime(){
   pg.innerHTML = '';
   bt.pages.forEach(function(p, i){
     var card = document.createElement('div'); card.className = 'bed-card';
-    if(p.imgErr) card.style.borderColor = '#a55';               /* 失败页红框标出，一眼可见 */
+    if(p.imgErr) card.style.borderColor = 'var(--err-line)';               /* 失败页红框标出，一眼可见 */
     var img = document.createElement('img'); img.className = 'bed-card-img'; img.src = p.imgURL || demoImage(i, p.text, bt.artStyle); img.alt = '第 ' + (i + 1) + ' 页';
     var txt = document.createElement('div'); txt.className = 'bed-card-txt'; txt.textContent = (i + 1) + '. ' + (p.text || '');
     /* 插画失败/缺失提示：刷新后依然能看到是哪一页失败、为什么（imgErr 已随故事落盘） */
     if(p.imgErr){
       var er = document.createElement('div');
-      er.style.cssText = 'font-size:12px;color:#f99;padding:0 8px 6px;line-height:1.4';
+      er.style.cssText = 'font-size:12px;color:var(--err-tx);padding:0 8px 6px;line-height:1.4';
       er.textContent = '插画失败：' + p.imgErr + '（点下方按钮仅重画此页）';
       card.appendChild(er);
     }
     var aud = document.createElement('div'); aud.className = 'bed-card-aud';
     if(p.audURL){ var a = document.createElement('audio'); a.controls = true; a.src = p.audURL; a.style.width = '100%'; aud.appendChild(a); }
-    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr : '（未生成音频）'; aud.style.color = '#888'; aud.style.fontSize = '12px'; }
+    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr : '（未生成音频）'; aud.style.color = 'var(--tx3)'; aud.style.fontSize = '12px'; }
     var dl = document.createElement('button'); dl.textContent = '下载音频'; dl.onclick = function(){ downloadPageAudio(i); };
     /* v2.59：单页重画——对某一幅插画不满意（或上次失败）时只重做这一页，不动其它页 */
     var rg = document.createElement('button');

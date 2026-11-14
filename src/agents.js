@@ -104,7 +104,7 @@ function auditShots(){
     var order = { err:0, warn:1, info:2 };
     issues.sort(function(a, b){ return (order[a.lv] - order[b.lv]) || (num(a.no) - num(b.no)); });
     $('qaMsg').innerHTML = issues.map(function(it, i){
-      var cls = it.lv === 'err' ? '#D93A3A' : (it.lv === 'warn' ? '#B46B00' : '#5B6076');
+      var cls = it.lv === 'err' ? 'var(--err-tx)' : (it.lv === 'warn' ? 'var(--warn-tx)' : 'var(--tx2)');
       var btns = '';
       if(it.act === 'dur') btns = '<button class="btn sm" data-qa="'+i+'" data-act="dur">改为 ' + it.sec + ' 秒</button>';
       else if(it.act === 'role') btns = '<button class="btn sm" data-qa="'+i+'" data-act="role">建角色卡</button>';
@@ -198,7 +198,7 @@ function renderExtractPreview(){
       '<span><b>' + nm + '</b>' + dup +
       '<div class="hint" style="margin-top:2px">' + esc([x.gender_age, x.hair, x.top, x.bottom, x.accessory].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="hint" style="margin-top:2px">性格：' + esc(x.persona || '—') + '　音色：' + esc(x.voice || '—') + '</div>' +
-      '<div class="hint" style="margin-top:2px;color:#5B5BD6">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
+      '<div class="hint" style="margin-top:2px;color:var(--main)">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
   }).join('') : '<div class="hint">没提取到角色</div>';
   var sHtml = EX.scenes.length ? EX.scenes.map(function(x, i){
     var nm = esc(String(x.name).trim());
@@ -207,7 +207,7 @@ function renderExtractPreview(){
       '<input type="checkbox" data-ex="s' + i + '" checked style="margin-top:3px">' +
       '<span><b>' + nm + '</b>' + dup +
       '<div class="hint" style="margin-top:2px">' + esc([x.time_light, x.props].filter(Boolean).join(' · ')) + '</div>' +
-      '<div class="hint" style="margin-top:2px;color:#5B5BD6">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
+      '<div class="hint" style="margin-top:2px;color:var(--main)">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
   }).join('') : '<div class="hint">没提取到场景</div>';
   $('exTitle').textContent = 'AI 提取到 ' + EX.roles.length + ' 个角色、' + EX.scenes.length + ' 个场景';
   $('exMsg').innerHTML =
@@ -537,10 +537,10 @@ function showHealthBox(){
   var rows = healthGroupRows(shown).map(function(g){
     var openIt = (g.type in hgOpen) ? !!hgOpen[g.type] : !!g.hard;
     var head = '<summary style="cursor:pointer;padding:6px 2px;font-weight:600">' +
-      (g.hard ? '<span style="color:#B45309">'+svgIc('dot',12)+'</span> ' : '<span style="color:var(--tx3)">'+svgIc('dotO',12)+'</span> ') +
+      (g.hard ? '<span style="color:var(--warn-tx)">'+svgIc('dot',12)+'</span> ' : '<span style="color:var(--tx3)">'+svgIc('dotO',12)+'</span> ') +
       esc(g.type) +
       ' <span style="font-weight:400;color:var(--tx3)">' + g.rows.length + ' 条</span>' +
-      (g.fixKind ? ' <span style="font-weight:400;color:#1F7A3D">可自动修复</span>' : '') +
+      (g.fixKind ? ' <span style="font-weight:400;color:var(--ok-tx)">可自动修复</span>' : '') +
       '</summary>';
     var body = g.rows.map(function(x){
       var extra = x.issues.length > 1 ? '<span style="color:var(--tx3)">　（共 ' + x.issues.length + ' 项）</span>' : '';

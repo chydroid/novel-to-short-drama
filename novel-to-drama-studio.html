@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" data-page-node-id="zacAbfkiAMRKbM2CviVC5C">
 <meta name="apple-mobile-web-app-capable" content="yes" data-page-node-id="ATSTlMDVUXRzDp5clwGdom">
 <title>小说转短剧工作台</title>
+<script>
+/* v2.62：主题必须先于样式生效，否则深色模式刷新时会闪一下浅色。
+   键名与 util.js 的 LS + 'theme' 保持一致（此刻 LS 还没加载，只能写字面量）。 */
+(function(){ try{ if(localStorage.getItem('wb_novel2drama_theme')==='dark') document.documentElement.setAttribute('data-theme','dark'); }catch(e){} })();
+</script>
 <!-- 本工作台通过 WorkBuddy 资料库能力（library skill）搭建、存储和部署 -->
 <style>
 :root{
@@ -450,6 +455,124 @@ select.inp{cursor:pointer}
 /* ---------- 响应式：窄屏收起按钮文字，只留图标 ---------- */
 @media(max-width:900px){ .hide-sm{display:none} }
 </style>
+<style>
+/* ============================================================
+   v2.62 · 双主题（浅色 / 深色）
+   所有界面颜色收敛到 :root 的语义 token；html[data-theme="dark"] 只换值。
+   本层追加在样式表末尾，不改动上方既有规则，便于整体回退。
+   媒体画面（成片播放器 / 字幕预览 / 视频缩略图 / 绘本插画）表现的是内容本身，
+   不是界面底色，所以不随主题变化。
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --field:#FFFFFF; --hover:#F6F7FB; --selected:#EEEEFC; --pressed:#EDEFF6;
+  --line-hover:#D7DBE7; --btn-tx:#FFFFFF; --main-hover:#4646BE;
+  --warn-tx:#B46B00; --err-tx:#B42318; --ok-tx:#0B8F6A; --info-tx:#2563C9;
+  --ok-line:#BFE9D8; --warn-line:#F5D9A0; --err-line:#F8CFCF; --info-line:#CFE1FB;
+  --tint:#F2F3F9; --tint2:#FCFCFE; --tint3:#FAFAFE;
+  --toast-bg:#1B1D29; --toast-tx:#FFFFFF;
+  --scr-thumb:#D2D6E4; --scr-thumb-h:#BCC2D6;
+  --sel-bg:#E3E3FB; --sel-tx:#3B3BB0;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0E1018; --bg2:#151A27; --card:#1A1F2E; --line:#2B3245; --line2:#232A3B;
+  --tx:#E8EBF6; --tx2:#A7AEC4; --tx3:#727C96;
+  --main:#8E8CFF; --main-soft:#262B4C; --main-dk:#BDBBFF; --main-line:#3B4170;
+  --ok:#34D399; --ok-soft:#153329; --warn:#FBBF24; --warn-soft:#3A2C12;
+  --err:#F87171; --err-soft:#3A2027; --info:#60A5FA; --info-soft:#152840;
+  --field:#121724; --hover:#242B3E; --selected:#2A3150; --pressed:#2E364D;
+  --line-hover:#3E4760; --btn-tx:#101320; --main-hover:#7472E8;
+  --warn-tx:#FBBF24; --err-tx:#F87171; --ok-tx:#34D399; --info-tx:#60A5FA;
+  --ok-line:#245A45; --warn-line:#5A441C; --err-line:#6B3038; --info-line:#274B77;
+  --tint:#1B2130; --tint2:#1E2433; --tint3:#212838;
+  --toast-bg:#2C3348; --toast-tx:#F2F5FF;
+  --scr-thumb:#3A4257; --scr-thumb-h:#4C5670;
+  --sel-bg:#3A3C78; --sel-tx:#F0F0FF;
+  --sh:0 1px 2px rgba(0,0,0,.30),0 8px 24px rgba(0,0,0,.30);
+  --sh-1:0 1px 2px rgba(0,0,0,.35);
+  --sh-2:0 2px 8px rgba(0,0,0,.40),0 16px 40px rgba(0,0,0,.48);
+  --sh-3:0 24px 70px rgba(0,0,0,.66);
+  --ring:0 0 0 3px rgba(142,140,255,.28);
+}
+html{scrollbar-color:var(--scr-thumb) transparent}
+/* 原生下拉：折叠框与展开的选项列表都要跟主题，否则浅色页面里会弹出深色菜单 */
+select,select.inp,.proj-sel{background-color:var(--field);color:var(--tx)}
+select option,select optgroup{background-color:var(--card);color:var(--tx)}
+select option:checked{background-color:var(--main-soft);color:var(--main)}
+input,textarea{color:var(--tx)}
+input::placeholder,textarea::placeholder{color:var(--tx3);opacity:1}
+input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{
+  -webkit-text-fill-color:var(--tx);-webkit-box-shadow:0 0 0 1000px var(--field) inset;caret-color:var(--tx)
+}
+/* 旧样式里散落的硬编码颜色 → 收敛到语义 token（浅色下与原值等价） */
+.hd{background:var(--card)}
+.proj-sel,.inp,textarea.inp,select.inp{background:var(--field)}
+.proj-sel:hover,.inp:hover{border-color:var(--line-hover)}
+.btn{color:var(--btn-tx)}
+.btn:hover{background:var(--main-hover)}
+.btn.danger:hover{background:var(--err);filter:brightness(.92)}
+.btn.ok:hover{background:var(--ok);filter:brightness(.92)}
+.btn.gh{background:var(--card)}
+.btn.gh:hover{background:var(--hover);border-color:var(--line-hover)}
+.btn.gh:active{background:var(--pressed)}
+.tabs{background:var(--card)}
+#todayCard{border-color:var(--main-line);background:linear-gradient(180deg,var(--main-soft),var(--card))}
+.tbox,.gen,.asset,.audit-row,.st,.drawer,.dialog,.mtabs,#newProjDlg .np-card{background:var(--card)}
+.tbox.red{border-color:var(--err-line)}
+.tbox.blue{border-color:var(--info-line)}
+.tbox.green{border-color:var(--ok-line)}
+.tbox.green .n,.pill.ok,.result.ok{color:var(--ok-tx)}
+.todo{border-color:var(--err-line)}
+.row:hover{background:var(--tint3)}
+.row input:focus,.row select:focus{background:var(--field)}
+.gen-hd{background:var(--tint2)}
+.tag.warn{color:var(--warn-tx)}
+.ch.sel{background:var(--selected)}
+.ch.on{background:var(--ok-soft)}
+.ch .st.ok{background:var(--ok-soft);color:var(--ok-tx)}
+.ch .st.run,.ch .st.warn{background:var(--warn-soft);color:var(--warn-tx)}
+.ch .st.bad{background:var(--err-soft);color:var(--err-tx)}
+.lip.hi{background:var(--err-soft);color:var(--err-tx)}
+.lip.mid{background:var(--warn-soft);color:var(--warn-tx)}
+.lip.lo{background:var(--info-soft);color:var(--info-tx)}
+.lip.ok{background:var(--ok-soft);color:var(--ok-tx)}
+.asset-subthumb{border-color:var(--card);background:var(--card)}
+.audit-row.bad{border-color:var(--err-line)}
+.audit-row.warn{border-color:var(--warn-line)}
+.audit-row .dotb{background:var(--line)}
+.audit-row.warn .dotb{background:var(--warn)}
+.toast,.bbar{background:var(--toast-bg);color:var(--toast-tx)}
+::selection{background:var(--sel-bg);color:var(--sel-tx)}
+*::-webkit-scrollbar-thumb{background:var(--scr-thumb)}
+*::-webkit-scrollbar-thumb:hover{background:var(--scr-thumb-h)}
+.sync{background:var(--tint)}
+.proj-row:hover{background:var(--tint3)}
+#newProjDlg .np-card:hover .ic{background:var(--card)}
+/* JS 生成的 SVG：presentation attribute 里的颜色用 CSS 覆盖，两种主题共用一套 */
+.ring svg circle:nth-of-type(1){stroke:var(--line)}
+.ring svg circle:nth-of-type(2){stroke:var(--main)}
+.ring svg text:nth-of-type(1){fill:var(--tx)}
+.ring svg text:nth-of-type(2){fill:var(--tx3)}
+.gen-hd svg[stroke]{stroke:var(--tx3)}
+@media(max-width:768px){.row input,.row select{background:var(--field)}}
+/* 顶栏一键切换 */
+.theme-btn{flex:0 0 auto;gap:6px}
+.theme-ico-sun{display:none}
+html[data-theme="dark"] .theme-ico-moon{display:none}
+html[data-theme="dark"] .theme-ico-sun{display:block}
+/* 深色下的结构性微调：阴影与遮罩要更重，才能在深底上分层 */
+html[data-theme="dark"] .hd{box-shadow:0 1px 0 rgba(0,0,0,.5)}
+html[data-theme="dark"] .dialog{border-color:var(--line)}
+html[data-theme="dark"] .mask,html[data-theme="dark"] .dlgmask,html[data-theme="dark"] #projMask{background:rgba(0,0,0,.62)}
+html[data-theme="dark"] .media,html[data-theme="dark"] .asset-media,html[data-theme="dark"] .tl-thumb{background:#0A0D15}
+html[data-theme="dark"] .btn{box-shadow:0 1px 2px rgba(0,0,0,.35)}
+html[data-theme="dark"] .btn.gh{box-shadow:var(--sh-1)}
+html[data-theme="dark"] .toast,html[data-theme="dark"] .bbar{border:1px solid var(--line)}
+html[data-theme="dark"] .row:hover{background:var(--hover)}
+html[data-theme="dark"] .ch:hover{background:var(--bg2)}
+html[data-theme="dark"] .asset-body .nm,html[data-theme="dark"] .asset-body .ds,html[data-theme="dark"] .asset-body .en{background:var(--field)}
+</style>
 </head>
 <body data-page-node-id="7xyArTFIFDMsQt62bSj2YB">
 
@@ -472,6 +595,11 @@ select.inp{cursor:pointer}
       </button>
       <button class="btn gh sm" id="btnProjMgr" data-act="projmgr" title="管理剧目">管理</button>
     </div>
+    <button class="btn gh sm theme-btn" id="btnTheme" data-act="theme" title="切换到深色模式" aria-label="切换到深色模式" aria-pressed="false">
+      <svg class="theme-ico theme-ico-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      <svg class="theme-ico theme-ico-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <span class="hide-sm" id="themeTxt">深色</span>
+    </button>
     <button class="btn gh sm" id="btnSet" title="设置" data-page-node-id="dB4CZAmxM8afGG9lwzRfBi">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="5ZBTBmZAXqR4R7fQoPzlla"><circle cx="12" cy="12" r="3" data-page-node-id="xwqpgQM2zKpnGf3VMNstvv"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" data-page-node-id="anjFiqKXQafPCwWpk7rtPU"/></svg>
       <span class="hide-sm" data-page-node-id="osZhpzyBgCueJ4b1cVitBq">设置</span>
@@ -550,13 +678,13 @@ select.inp{cursor:pointer}
 
   <!-- ============ view: 角色与场景设定 ============ -->
   <section id="v-asset" style="display:none">
-    <section class="card" style="border-color:#F3D9A4;background:linear-gradient(180deg,#FFFAF0,#fff)">
+    <section class="card" style="border-color:var(--warn-line);background:linear-gradient(180deg,var(--warn-soft),var(--card))">
       <div class="card-hd">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#D98A0B" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
         <h2>为什么必须先做这一步</h2>
       </div>
       <div class="card-bd">
-        <div class="hint" style="color:#7A5B1E">
+        <div class="hint" style="color:var(--warn-tx)">
           每个镜头单独文生图 = 每一镜都在重新抽卡，主角长相、教室布局必然漂移。<br>
           正确做法：<b>先给每个角色生成一张「定妆照」、给每个场景生成一张「空景图」</b>；之后所有分镜生图时都把这两类图作为参考图（多图合成），同时把外貌 / 布局描述作为固定文字锚点注入提示词。<br>
           <b>顺序别反：① 拆镜 → ② 生成设定图 → ③ 再生成分镜图。</b>

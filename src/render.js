@@ -17,7 +17,7 @@ function renderToday(){
     '<div class="tbox blue"><div class="n">'+s.noImg+'</div><div class="l">待生成图片</div></div>' +
     '<div class="tbox blue"><div class="n">'+s.noVid+'</div><div class="l">待生成视频</div></div>' +
     (s.noAudio > 0
-      ? '<div class="tbox" style="background:var(--warn-soft);border-color:#F5D9A0"><div class="n" style="color:#B46B00">'+s.noAudio+'</div><div class="l">待配音</div></div>'
+      ? '<div class="tbox" style="background:var(--warn-soft);border-color:var(--warn-line)"><div class="n" style="color:var(--warn-tx)">'+s.noAudio+'</div><div class="l">待配音</div></div>'
       : '<div class="tbox"><div class="n">0</div><div class="l">待配音</div></div>') +
     (s.fail > 0
       ? '<div class="tbox red"><div class="n">'+s.fail+'</div><div class="l">失败待重试</div></div>'
@@ -29,8 +29,8 @@ function renderToday(){
   $('updAt').textContent = '共 ' + s.total + ' 镜 · 预计成片 ' + fmtSec(s.seconds);
   /* v2.29：云端批量写入有失败项——改动已存本机但没写进云端，刷新（重拉云端）会丢，必须显式提醒 + 给重试入口 */
   if(state.bulkFail && state.bulkFail.length){
-    html += '<div class="todo" style="background:#FDECEC;border-color:#F3B7B7">' +
-      '<span class="bad" style="color:#B42318">未同步</span>' +
+    html += '<div class="todo" style="background:var(--err-soft);border-color:var(--err-line)">' +
+      '<span class="bad" style="color:var(--err-tx)">未同步</span>' +
       '<span class="txt">有 ' + state.bulkFail.length + ' 条改动没写进云端（已存在本机）。现在重试，或先检查网络 / 数据表权限：</span>' +
       '<button class="btn sm" data-act="bulkretry">重试写入</button>' +
       '<button class="btn gh sm" data-act="bulkfailclear">忽略</button></div>';
@@ -41,8 +41,8 @@ function renderToday(){
   var fg = failGroups();
   if(fg.length){
     var ffirst = fg[0].list[0];
-    html += '<div class="todo" style="background:#FDECEC;border-color:#F3B7B7">' +
-      '<span class="bad" style="color:#B42318">生成失败</span>' +
+    html += '<div class="todo" style="background:var(--err-soft);border-color:var(--err-line)">' +
+      '<span class="bad" style="color:var(--err-tx)">生成失败</span>' +
       '<span class="txt">' + esc(failBrief()) + '，共 ' + failCount() + ' 项、涉及 ' + failShots().length + ' 个镜头。' +
       '第一个：第 ' + esc(ffirst['镜号']) + ' 镜 ' + esc(fg[0].name) + esc(failWhyTxt(ffirst)) + '</span>' +
       '<button class="btn sm" data-act="failretry">全部重试</button>' +
@@ -50,8 +50,8 @@ function renderToday(){
       '<button class="btn gh sm" data-act="failfilter">只看失败</button></div>';
   }
   if(pendingAssets.length && state.shots.length){
-    html += '<div class="todo" style="background:var(--warn-soft);border-color:#F5D9A0">' +
-      '<span class="bad" style="color:#B46B00">一致性</span>' +
+    html += '<div class="todo" style="background:var(--warn-soft);border-color:var(--warn-line)">' +
+      '<span class="bad" style="color:var(--warn-tx)">一致性</span>' +
       '<span class="txt">还有 ' + pendingAssets.length + ' 张设定图没生成，先生成它们再出分镜图</span>' +
       '<button class="btn sm" data-act="goasset">去生成</button></div>';
   }
@@ -63,8 +63,8 @@ function renderToday(){
     var lrec = allLeft[lk];
     if(!lrec || !lrec.ids || !lrec.ids.length) return;
     var leftTot = num(lrec.total) || lrec.ids.length;
-    html += '<div class="todo" style="background:#EEF0FF;border-color:#DCD9FB">' +
-      '<span class="bad" style="color:#5B5BD6">续跑</span>' +
+    html += '<div class="todo" style="background:var(--main-soft);border-color:var(--main-line)">' +
+      '<span class="bad" style="color:var(--main)">续跑</span>' +
       '<span class="txt">上次' + batchLeftName(lk) + '共 ' + leftTot + ' 个，还剩 ' + lrec.ids.length + ' 个没跑完（第 ' + esc(leftNosPreview(lrec.ids)) + ' 镜）</span>' +
       '<button class="btn sm" data-act="leftrun" data-kind="' + esc(lk) + '">只跑剩余镜</button>' +
       '<button class="btn gh sm" data-act="leftjump" data-kind="' + esc(lk) + '">去定位</button>' +
@@ -94,8 +94,8 @@ function renderToday(){
       return '<button class="btn ' + (sel ? '' : 'gh ') + 'sm" data-act="piptoggle" data-k="' + s.k + '" title="' + esc(s.tip) + (s.on ? '' : '（当前无剩余）') + '">' +
         (sel ? svgIc('check',13) + ' ' : '') + s.n + (s.on ? (' ' + (s.k === 'lip' ? lipN : allLeft[s.k].ids.length) + ' 个') : '') + '</button>';
     }).join('');
-    html += '<div class="todo" style="background:#EEF0FF;border-color:#DCD9FB">' +
-      '<span class="bad" style="color:#5B5BD6">流水线</span>' +
+    html += '<div class="todo" style="background:var(--main-soft);border-color:var(--main-line)">' +
+      '<span class="bad" style="color:var(--main)">流水线</span>' +
       '<span class="txt">还有 ' + (plabel || '0') + (lipN ? (' + 高风险镜对口型 ' + lipN + ' 个') : '') + ' 没跑完。勾选要跑的步骤，一键串起来跑完：</span>' +
       '<div class="tools" style="margin:6px 0 0;gap:8px">' + chips + '</div>' +
       '<div class="tools" style="margin:8px 0 0;gap:8px">' +
@@ -107,8 +107,8 @@ function renderToday(){
      v2.26：再给一个「去挑」——把生成页筛成只看有候选待挑的镜，想手挑的人不用自己翻。 */
   var pendCand = state.shots.filter(function(s){ return Array.isArray(s._imgCand) && s._imgCand.length; }).length;
   if(pendCand){
-    html += '<div class="todo" style="background:#EAF7EE;border-color:#BFE6CB">' +
-      '<span class="bad" style="color:#1F7A3D">选优</span>' +
+    html += '<div class="todo" style="background:var(--ok-soft);border-color:var(--ok-line)">' +
+      '<span class="bad" style="color:var(--ok-tx)">选优</span>' +
       '<span class="txt">有 ' + pendCand + ' 个镜头的候选图没挑（批量生图开了 A/B 时常见）。可按评分自动选最高分，也可以只挑这几个镜手选：</span>' +
       '<button class="btn sm" data-act="autopick">批量选最高分</button>' +
       '<button class="btn gh sm" data-act="filtercand">去挑（只看待选）</button></div>';
@@ -120,8 +120,8 @@ function renderToday(){
     /* v2.26：能靠本地规则推定的缺料项（时长 / 章节 / 单角色）——有才显示「一键自动修复」 */
     var fixSum = healthFixSummary();
     var hs = healthSummary(hIss);
-    html += '<div class="todo" style="background:#F5F6F8;border-color:#E3E5EC">' +
-      '<span class="bad" style="color:#4B5563">体检</span>' +
+    html += '<div class="todo" style="background:var(--bg2);border-color:var(--line)">' +
+      '<span class="bad" style="color:var(--tx2)">体检</span>' +
       '<span class="txt">' + hIss.length + ' 个镜头缺关键字段：' +
       hs.order.slice(0, 3).map(function(k){ return k + ' ' + hs.byType[k]; }).join('、') +
       (hs.order.length > 3 ? ' 等' : '') + '（会拖累出图与成片）</span>' +
@@ -241,7 +241,7 @@ function renderGenList(){
         '<div class="ttl">'+esc(s['画面描述'] || '（未填写画面描述）')+'</div>' +
         pillFor(is) + pillFor(vs) + lipBadge(s) +
         (String(s['章节']||'').trim() ? '<span class="tag">'+esc(String(s['章节']).slice(0,14))+'</span>' : '') +
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A90A6" stroke-width="2" style="transform:rotate('+(open?90:0)+'deg);transition:.2s"><path d="M9 18l6-6-6-6"/></svg>' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--tx3);transform:rotate('+(open?90:0)+'deg);transition:.2s"><path d="M9 18l6-6-6-6"/></svg>' +
       '</div>' +
       '<div class="gen-bd'+(open?'':' hide')+'">' +
         '<div>' +
@@ -277,7 +277,7 @@ function renderGenList(){
               '<button class="btn sm" data-act="audio" data-id="'+s._id+'"'+(busy?' disabled':'')+'>'+(auReady ? '重新配音' : '生成配音')+'</button>' +
               pillFor(s['配音状态'] || '未生成') +
               (durTxt ? '<span class="hint">'+durTxt+'</span>' : '') +
-              (warnSync ? '<span class="hint" style="color:#B46B00">'+warnSync+'</span>' : '') +
+              (warnSync ? '<span class="hint" style="color:var(--warn-tx)">'+warnSync+'</span>' : '') +
             '</div>' +
             auHtml +
           '</div>' +
@@ -290,12 +290,12 @@ function renderGenList(){
             '<button class="btn gh sm" data-act="imgcand" data-id="'+s._id+'"'+(busy?' disabled':'')+' title="一次生成多版候选图，弹出面板挑最满意的一版（候选数在设置里调）">A/B 选优</button>' +
             (Array.isArray(s._imgCand) && s._imgCand.length ? '<button class="btn gh sm" data-act="pickcand" data-id="'+s._id+'" title="还有 '+s._imgCand.length+' 张候选图没挑，点开继续选">选图('+s._imgCand.length+')</button>' : '') +
             '<button class="btn gh sm" data-act="viewimg" data-id="'+s._id+'"'+(iu?'':' disabled')+'>看大图</button>' +
-            '<button class="btn gh sm" data-act="lock" data-id="'+s._id+'"'+(iu?'':' disabled')+' style="'+(locked?'color:#B46B00;border-color:#F5D9A0':'')+'">'+(locked? svgIc('star',13)+' 基准帧' : svgIc('starO',13)+' 标为满意')+'</button>' +
+            '<button class="btn gh sm" data-act="lock" data-id="'+s._id+'"'+(iu?'':' disabled')+' style="'+(locked?'color:var(--warn-tx);border-color:var(--warn-line)':'')+'">'+(locked? svgIc('star',13)+' 基准帧' : svgIc('starO',13)+' 标为满意')+'</button>' +
             (Array.isArray(s._imgHist) && s._imgHist.length ? '<button class="btn gh sm" data-act="rollimg" data-id="'+s._id+'" title="回退到上一版图片（当前图保留在历史里）">⇄ 上一版('+s._imgHist.length+')</button>' : '') +
             '</div>' +
           '<div class="media" style="aspect-ratio:'+ar+';margin-top:12px">'+vidHtml+'</div>' +
           (s._imgNewer && (s['视频URL'] || s['口型视频URL'])
-            ? '<div class="hint" style="color:#B46B00;margin-top:4px">已换图：下方视频基于旧图生成，请点「重新生视频」让画面与新图一致。</div>'
+            ? '<div class="hint" style="color:var(--warn-tx);margin-top:4px">已换图：下方视频基于旧图生成，请点「重新生视频」让画面与新图一致。</div>'
             : '') +
           '<div class="mbtns"><button class="btn sm" data-act="vid" data-id="'+s._id+'"'+(busy || !iu ? ' disabled':'')+'>'+(vu ? '重新生视频' : '生成视频')+'</button>' +
             '<button class="btn gh sm" data-act="openvid" data-id="'+s._id+'"'+(vu?'':' disabled')+'>打开</button></div>' +
@@ -418,12 +418,12 @@ function renderAudit(){
   var score = 100;
   issues.forEach(function(i){ score -= (i.lv === 'bad' ? 9 : 3.5); });
   score = Math.max(0, Math.min(100, Math.round(score)));
-  var color = score >= 85 ? '#0B8F6A' : (score >= 60 ? '#B46B00' : '#EF4444');
+  var color = score >= 85 ? 'var(--ok-tx)' : (score >= 60 ? 'var(--warn-tx)' : 'var(--err-tx)');
   var html = '<div class="audit-score">一致性得分 <b style="color:' + color + ';font-size:17px">' + score + '</b> / 100' +
     ' · 角色 ' + roles.length + ' 个 · 场景 ' + scenes.length + ' 个 · 镜头 ' + state.shots.length + ' 镜' +
     (audioTotal ? ' · 配音 ' + (audioTotal - noAudio) + '/' + audioTotal : '') + '</div>';
   if(!issues.length){
-    html += '<div class="audit-row"><span class="dotb" style="background:#10B981"></span><span class="t">全部检查通过，可以放心批量出图。</span></div>';
+    html += '<div class="audit-row"><span class="dotb" style="background:var(--ok-tx)"></span><span class="t">全部检查通过，可以放心批量出图。</span></div>';
   }else{
     html += '<div class="audit">' + issues.map(function(i){
       var btn = '';
@@ -445,19 +445,19 @@ function renderTimeline(){
   var R = 46, C = 2 * Math.PI * R;
   $('progBox').innerHTML =
     '<div class="ring"><svg width="120" height="120" viewBox="0 0 120 120">' +
-      '<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="#EDEFF6" stroke-width="12"/>' +
-      '<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="#5B5BD6" stroke-width="12" stroke-linecap="round" ' +
+      '<circle cx="60" cy="60" r="'+R+'" fill="none" style="stroke:var(--line)" stroke-width="12"/>' +
+      '<circle cx="60" cy="60" r="'+R+'" fill="none" style="stroke:var(--main)" stroke-width="12" stroke-linecap="round" ' +
         'stroke-dasharray="'+C+'" stroke-dashoffset="'+(C * (1 - pct/100))+'" transform="rotate(-90 60 60)"/>' +
-      '<text x="60" y="58" text-anchor="middle" font-size="24" font-weight="800" fill="#1B1D29">'+pct+'%</text>' +
-      '<text x="60" y="76" text-anchor="middle" font-size="11" fill="#8A90A6">成片进度</text>' +
+      '<text x="60" y="58" text-anchor="middle" font-size="24" font-weight="800" style="fill:var(--tx)">'+pct+'%</text>' +
+      '<text x="60" y="76" text-anchor="middle" font-size="11" style="fill:var(--tx3)">成片进度</text>' +
     '</svg></div>' +
     '<div class="stats">' +
       '<div class="st"><div class="n">'+s.total+'</div><div class="l">总镜头</div></div>' +
-      '<div class="st"><div class="n" style="color:#10B981">'+s.done+'</div><div class="l">视频已完成</div></div>' +
-      '<div class="st"><div class="n" style="color:'+(s.fail?'#EF4444':'#5B6076')+'">'+s.fail+'</div><div class="l">失败</div></div>' +
+      '<div class="st"><div class="n" style="color:var(--ok-tx)">'+s.done+'</div><div class="l">视频已完成</div></div>' +
+      '<div class="st"><div class="n" style="color:'+(s.fail?'var(--err-tx)':'var(--tx2)')+'">'+s.fail+'</div><div class="l">失败</div></div>' +
       '<div class="st"><div class="n">'+fmtSec(s.seconds)+'</div><div class="l">预计总时长</div></div>' +
       '<div class="st"><div class="n">'+fmtSec(s.doneSec)+'</div><div class="l">已产出时长</div></div>' +
-      '<div class="st"><div class="n" style="color:'+(s.running?'#3B82F6':'#5B6076')+'">'+s.running+'</div><div class="l">进行中</div></div>' +
+      '<div class="st"><div class="n" style="color:'+(s.running?'var(--info-tx)':'var(--tx2)')+'">'+s.running+'</div><div class="l">进行中</div></div>' +
     '</div>' +
     '<div class="hint" style="width:100%;margin-top:10px">' + usageLine() + '</div>';
   var tl = $('timeline');
@@ -467,7 +467,7 @@ function renderTimeline(){
     var inner = vu ? '<video src="'+esc(vu)+'" preload="metadata" muted style="pointer-events:none"></video>'
       : (iu ? '<img src="'+esc(iu)+'" referrerpolicy="no-referrer">' : '<div class="ph">未生成</div>');
     var vs = s['视频状态'] || '未生成';
-    var color = vs === '已完成' ? '#10B981' : (vs === '失败' ? '#EF4444' : ((vs==='生成中'||vs==='排队中') ? '#3B82F6' : '#C7CADA'));
+    var color = vs === '已完成' ? 'var(--ok-tx)' : (vs === '失败' ? 'var(--err-tx)' : ((vs==='生成中'||vs==='排队中') ? 'var(--info-tx)' : 'var(--tx3)'));
     return '<div class="tl-item" title="'+esc(s['画面描述']||'')+'">' +
       '<div class="tl-thumb" style="border-color:'+color+';border-width:2px;aspect-ratio:'+ar+'">'+inner+'</div>' +
       '<div class="tl-no"><span>'+esc(s['镜号'])+'</span><span style="color:'+color+'">'+esc(vs)+'</span></div>' +

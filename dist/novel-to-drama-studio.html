@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" data-page-node-id="zacAbfkiAMRKbM2CviVC5C">
 <meta name="apple-mobile-web-app-capable" content="yes" data-page-node-id="ATSTlMDVUXRzDp5clwGdom">
 <title>小说转短剧工作台</title>
+<script>
+/* v2.62：主题必须先于样式生效，否则深色模式刷新时会闪一下浅色。
+   键名与 util.js 的 LS + 'theme' 保持一致（此刻 LS 还没加载，只能写字面量）。 */
+(function(){ try{ if(localStorage.getItem('wb_novel2drama_theme')==='dark') document.documentElement.setAttribute('data-theme','dark'); }catch(e){} })();
+</script>
 <!-- 本工作台通过 WorkBuddy 资料库能力（library skill）搭建、存储和部署 -->
 <style>
 :root{
@@ -450,6 +455,124 @@ select.inp{cursor:pointer}
 /* ---------- 响应式：窄屏收起按钮文字，只留图标 ---------- */
 @media(max-width:900px){ .hide-sm{display:none} }
 </style>
+<style>
+/* ============================================================
+   v2.62 · 双主题（浅色 / 深色）
+   所有界面颜色收敛到 :root 的语义 token；html[data-theme="dark"] 只换值。
+   本层追加在样式表末尾，不改动上方既有规则，便于整体回退。
+   媒体画面（成片播放器 / 字幕预览 / 视频缩略图 / 绘本插画）表现的是内容本身，
+   不是界面底色，所以不随主题变化。
+   ============================================================ */
+:root{
+  color-scheme:light;
+  --field:#FFFFFF; --hover:#F6F7FB; --selected:#EEEEFC; --pressed:#EDEFF6;
+  --line-hover:#D7DBE7; --btn-tx:#FFFFFF; --main-hover:#4646BE;
+  --warn-tx:#B46B00; --err-tx:#B42318; --ok-tx:#0B8F6A; --info-tx:#2563C9;
+  --ok-line:#BFE9D8; --warn-line:#F5D9A0; --err-line:#F8CFCF; --info-line:#CFE1FB;
+  --tint:#F2F3F9; --tint2:#FCFCFE; --tint3:#FAFAFE;
+  --toast-bg:#1B1D29; --toast-tx:#FFFFFF;
+  --scr-thumb:#D2D6E4; --scr-thumb-h:#BCC2D6;
+  --sel-bg:#E3E3FB; --sel-tx:#3B3BB0;
+}
+html[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0E1018; --bg2:#151A27; --card:#1A1F2E; --line:#2B3245; --line2:#232A3B;
+  --tx:#E8EBF6; --tx2:#A7AEC4; --tx3:#727C96;
+  --main:#8E8CFF; --main-soft:#262B4C; --main-dk:#BDBBFF; --main-line:#3B4170;
+  --ok:#34D399; --ok-soft:#153329; --warn:#FBBF24; --warn-soft:#3A2C12;
+  --err:#F87171; --err-soft:#3A2027; --info:#60A5FA; --info-soft:#152840;
+  --field:#121724; --hover:#242B3E; --selected:#2A3150; --pressed:#2E364D;
+  --line-hover:#3E4760; --btn-tx:#101320; --main-hover:#7472E8;
+  --warn-tx:#FBBF24; --err-tx:#F87171; --ok-tx:#34D399; --info-tx:#60A5FA;
+  --ok-line:#245A45; --warn-line:#5A441C; --err-line:#6B3038; --info-line:#274B77;
+  --tint:#1B2130; --tint2:#1E2433; --tint3:#212838;
+  --toast-bg:#2C3348; --toast-tx:#F2F5FF;
+  --scr-thumb:#3A4257; --scr-thumb-h:#4C5670;
+  --sel-bg:#3A3C78; --sel-tx:#F0F0FF;
+  --sh:0 1px 2px rgba(0,0,0,.30),0 8px 24px rgba(0,0,0,.30);
+  --sh-1:0 1px 2px rgba(0,0,0,.35);
+  --sh-2:0 2px 8px rgba(0,0,0,.40),0 16px 40px rgba(0,0,0,.48);
+  --sh-3:0 24px 70px rgba(0,0,0,.66);
+  --ring:0 0 0 3px rgba(142,140,255,.28);
+}
+html{scrollbar-color:var(--scr-thumb) transparent}
+/* 原生下拉：折叠框与展开的选项列表都要跟主题，否则浅色页面里会弹出深色菜单 */
+select,select.inp,.proj-sel{background-color:var(--field);color:var(--tx)}
+select option,select optgroup{background-color:var(--card);color:var(--tx)}
+select option:checked{background-color:var(--main-soft);color:var(--main)}
+input,textarea{color:var(--tx)}
+input::placeholder,textarea::placeholder{color:var(--tx3);opacity:1}
+input:-webkit-autofill,textarea:-webkit-autofill,select:-webkit-autofill{
+  -webkit-text-fill-color:var(--tx);-webkit-box-shadow:0 0 0 1000px var(--field) inset;caret-color:var(--tx)
+}
+/* 旧样式里散落的硬编码颜色 → 收敛到语义 token（浅色下与原值等价） */
+.hd{background:var(--card)}
+.proj-sel,.inp,textarea.inp,select.inp{background:var(--field)}
+.proj-sel:hover,.inp:hover{border-color:var(--line-hover)}
+.btn{color:var(--btn-tx)}
+.btn:hover{background:var(--main-hover)}
+.btn.danger:hover{background:var(--err);filter:brightness(.92)}
+.btn.ok:hover{background:var(--ok);filter:brightness(.92)}
+.btn.gh{background:var(--card)}
+.btn.gh:hover{background:var(--hover);border-color:var(--line-hover)}
+.btn.gh:active{background:var(--pressed)}
+.tabs{background:var(--card)}
+#todayCard{border-color:var(--main-line);background:linear-gradient(180deg,var(--main-soft),var(--card))}
+.tbox,.gen,.asset,.audit-row,.st,.drawer,.dialog,.mtabs,#newProjDlg .np-card{background:var(--card)}
+.tbox.red{border-color:var(--err-line)}
+.tbox.blue{border-color:var(--info-line)}
+.tbox.green{border-color:var(--ok-line)}
+.tbox.green .n,.pill.ok,.result.ok{color:var(--ok-tx)}
+.todo{border-color:var(--err-line)}
+.row:hover{background:var(--tint3)}
+.row input:focus,.row select:focus{background:var(--field)}
+.gen-hd{background:var(--tint2)}
+.tag.warn{color:var(--warn-tx)}
+.ch.sel{background:var(--selected)}
+.ch.on{background:var(--ok-soft)}
+.ch .st.ok{background:var(--ok-soft);color:var(--ok-tx)}
+.ch .st.run,.ch .st.warn{background:var(--warn-soft);color:var(--warn-tx)}
+.ch .st.bad{background:var(--err-soft);color:var(--err-tx)}
+.lip.hi{background:var(--err-soft);color:var(--err-tx)}
+.lip.mid{background:var(--warn-soft);color:var(--warn-tx)}
+.lip.lo{background:var(--info-soft);color:var(--info-tx)}
+.lip.ok{background:var(--ok-soft);color:var(--ok-tx)}
+.asset-subthumb{border-color:var(--card);background:var(--card)}
+.audit-row.bad{border-color:var(--err-line)}
+.audit-row.warn{border-color:var(--warn-line)}
+.audit-row .dotb{background:var(--line)}
+.audit-row.warn .dotb{background:var(--warn)}
+.toast,.bbar{background:var(--toast-bg);color:var(--toast-tx)}
+::selection{background:var(--sel-bg);color:var(--sel-tx)}
+*::-webkit-scrollbar-thumb{background:var(--scr-thumb)}
+*::-webkit-scrollbar-thumb:hover{background:var(--scr-thumb-h)}
+.sync{background:var(--tint)}
+.proj-row:hover{background:var(--tint3)}
+#newProjDlg .np-card:hover .ic{background:var(--card)}
+/* JS 生成的 SVG：presentation attribute 里的颜色用 CSS 覆盖，两种主题共用一套 */
+.ring svg circle:nth-of-type(1){stroke:var(--line)}
+.ring svg circle:nth-of-type(2){stroke:var(--main)}
+.ring svg text:nth-of-type(1){fill:var(--tx)}
+.ring svg text:nth-of-type(2){fill:var(--tx3)}
+.gen-hd svg[stroke]{stroke:var(--tx3)}
+@media(max-width:768px){.row input,.row select{background:var(--field)}}
+/* 顶栏一键切换 */
+.theme-btn{flex:0 0 auto;gap:6px}
+.theme-ico-sun{display:none}
+html[data-theme="dark"] .theme-ico-moon{display:none}
+html[data-theme="dark"] .theme-ico-sun{display:block}
+/* 深色下的结构性微调：阴影与遮罩要更重，才能在深底上分层 */
+html[data-theme="dark"] .hd{box-shadow:0 1px 0 rgba(0,0,0,.5)}
+html[data-theme="dark"] .dialog{border-color:var(--line)}
+html[data-theme="dark"] .mask,html[data-theme="dark"] .dlgmask,html[data-theme="dark"] #projMask{background:rgba(0,0,0,.62)}
+html[data-theme="dark"] .media,html[data-theme="dark"] .asset-media,html[data-theme="dark"] .tl-thumb{background:#0A0D15}
+html[data-theme="dark"] .btn{box-shadow:0 1px 2px rgba(0,0,0,.35)}
+html[data-theme="dark"] .btn.gh{box-shadow:var(--sh-1)}
+html[data-theme="dark"] .toast,html[data-theme="dark"] .bbar{border:1px solid var(--line)}
+html[data-theme="dark"] .row:hover{background:var(--hover)}
+html[data-theme="dark"] .ch:hover{background:var(--bg2)}
+html[data-theme="dark"] .asset-body .nm,html[data-theme="dark"] .asset-body .ds,html[data-theme="dark"] .asset-body .en{background:var(--field)}
+</style>
 </head>
 <body data-page-node-id="7xyArTFIFDMsQt62bSj2YB">
 
@@ -472,6 +595,11 @@ select.inp{cursor:pointer}
       </button>
       <button class="btn gh sm" id="btnProjMgr" data-act="projmgr" title="管理剧目">管理</button>
     </div>
+    <button class="btn gh sm theme-btn" id="btnTheme" data-act="theme" title="切换到深色模式" aria-label="切换到深色模式" aria-pressed="false">
+      <svg class="theme-ico theme-ico-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+      <svg class="theme-ico theme-ico-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <span class="hide-sm" id="themeTxt">深色</span>
+    </button>
     <button class="btn gh sm" id="btnSet" title="设置" data-page-node-id="dB4CZAmxM8afGG9lwzRfBi">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="5ZBTBmZAXqR4R7fQoPzlla"><circle cx="12" cy="12" r="3" data-page-node-id="xwqpgQM2zKpnGf3VMNstvv"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" data-page-node-id="anjFiqKXQafPCwWpk7rtPU"/></svg>
       <span class="hide-sm" data-page-node-id="osZhpzyBgCueJ4b1cVitBq">设置</span>
@@ -550,13 +678,13 @@ select.inp{cursor:pointer}
 
   <!-- ============ view: 角色与场景设定 ============ -->
   <section id="v-asset" style="display:none">
-    <section class="card" style="border-color:#F3D9A4;background:linear-gradient(180deg,#FFFAF0,#fff)">
+    <section class="card" style="border-color:var(--warn-line);background:linear-gradient(180deg,var(--warn-soft),var(--card))">
       <div class="card-hd">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#D98A0B" stroke-width="2" stroke-linecap="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
         <h2>为什么必须先做这一步</h2>
       </div>
       <div class="card-bd">
-        <div class="hint" style="color:#7A5B1E">
+        <div class="hint" style="color:var(--warn-tx)">
           每个镜头单独文生图 = 每一镜都在重新抽卡，主角长相、教室布局必然漂移。<br>
           正确做法：<b>先给每个角色生成一张「定妆照」、给每个场景生成一张「空景图」</b>；之后所有分镜生图时都把这两类图作为参考图（多图合成），同时把外貌 / 布局描述作为固定文字锚点注入提示词。<br>
           <b>顺序别反：① 拆镜 → ② 生成设定图 → ③ 再生成分镜图。</b>
@@ -1414,6 +1542,40 @@ function lsSet(k, v, opt){
     return false;
   }
 }
+/* v2.62：界面主题（浅色 / 深色）。
+   主题是「全局 UI 偏好」，不属于任何剧目，所以用 LS+'theme' 全局键，不走 pk()。
+   DOM 上只挂 data-theme 一个属性，所有配色由 CSS token 决定，JS 不逐个改样式。
+   写入统一走 lsSet（配额满时按既有约定腾挪配音缓存并提示，不静默丢）。 */
+var THEME_KEY = LS + 'theme';
+function currentTheme(){
+  return document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+}
+function applyTheme(mode, persist){
+  var m = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', m);
+  try{
+    var mc = document.querySelector('meta[name="theme-color"]');
+    if(!mc){ mc = document.createElement('meta'); mc.setAttribute('name','theme-color'); document.head.appendChild(mc); }
+    mc.setAttribute('content', m === 'dark' ? '#0E1018' : '#F5F6FA');
+  }catch(e){}
+  var target = m === 'dark' ? '浅色' : '深色';
+  var txt = $('themeTxt'), btn = $('btnTheme');
+  if(txt) txt.textContent = target;
+  if(btn){
+    btn.setAttribute('title', '切换到' + target + '模式');
+    btn.setAttribute('aria-label', '切换到' + target + '模式');
+    btn.setAttribute('aria-pressed', m === 'dark' ? 'true' : 'false');
+  }
+  if(persist !== false){
+    lsSet(THEME_KEY, m, { warn:true, msg:'主题偏好没能写入本机（存储已满）：本次切换仍生效，刷新后会回到上次保存的模式' });
+  }
+  return m;
+}
+function toggleTheme(){
+  var m = applyTheme(currentTheme() === 'dark' ? 'light' : 'dark');
+  toast(m === 'dark' ? '已切换到深色模式' : '已切换到浅色模式');
+}
+function initTheme(){ applyTheme(currentTheme(), false); }
 /* v2.53：设定卡本机写入统一收口——原来 7 处各写各的 try/catch(e){}，写失败全静默 */
 function lsSaveAssets(){
   return lsSet(pk('assets'), JSON.stringify(state.assets),
@@ -2566,7 +2728,7 @@ function renderToday(){
     '<div class="tbox blue"><div class="n">'+s.noImg+'</div><div class="l">待生成图片</div></div>' +
     '<div class="tbox blue"><div class="n">'+s.noVid+'</div><div class="l">待生成视频</div></div>' +
     (s.noAudio > 0
-      ? '<div class="tbox" style="background:var(--warn-soft);border-color:#F5D9A0"><div class="n" style="color:#B46B00">'+s.noAudio+'</div><div class="l">待配音</div></div>'
+      ? '<div class="tbox" style="background:var(--warn-soft);border-color:var(--warn-line)"><div class="n" style="color:var(--warn-tx)">'+s.noAudio+'</div><div class="l">待配音</div></div>'
       : '<div class="tbox"><div class="n">0</div><div class="l">待配音</div></div>') +
     (s.fail > 0
       ? '<div class="tbox red"><div class="n">'+s.fail+'</div><div class="l">失败待重试</div></div>'
@@ -2578,8 +2740,8 @@ function renderToday(){
   $('updAt').textContent = '共 ' + s.total + ' 镜 · 预计成片 ' + fmtSec(s.seconds);
   /* v2.29：云端批量写入有失败项——改动已存本机但没写进云端，刷新（重拉云端）会丢，必须显式提醒 + 给重试入口 */
   if(state.bulkFail && state.bulkFail.length){
-    html += '<div class="todo" style="background:#FDECEC;border-color:#F3B7B7">' +
-      '<span class="bad" style="color:#B42318">未同步</span>' +
+    html += '<div class="todo" style="background:var(--err-soft);border-color:var(--err-line)">' +
+      '<span class="bad" style="color:var(--err-tx)">未同步</span>' +
       '<span class="txt">有 ' + state.bulkFail.length + ' 条改动没写进云端（已存在本机）。现在重试，或先检查网络 / 数据表权限：</span>' +
       '<button class="btn sm" data-act="bulkretry">重试写入</button>' +
       '<button class="btn gh sm" data-act="bulkfailclear">忽略</button></div>';
@@ -2590,8 +2752,8 @@ function renderToday(){
   var fg = failGroups();
   if(fg.length){
     var ffirst = fg[0].list[0];
-    html += '<div class="todo" style="background:#FDECEC;border-color:#F3B7B7">' +
-      '<span class="bad" style="color:#B42318">生成失败</span>' +
+    html += '<div class="todo" style="background:var(--err-soft);border-color:var(--err-line)">' +
+      '<span class="bad" style="color:var(--err-tx)">生成失败</span>' +
       '<span class="txt">' + esc(failBrief()) + '，共 ' + failCount() + ' 项、涉及 ' + failShots().length + ' 个镜头。' +
       '第一个：第 ' + esc(ffirst['镜号']) + ' 镜 ' + esc(fg[0].name) + esc(failWhyTxt(ffirst)) + '</span>' +
       '<button class="btn sm" data-act="failretry">全部重试</button>' +
@@ -2599,8 +2761,8 @@ function renderToday(){
       '<button class="btn gh sm" data-act="failfilter">只看失败</button></div>';
   }
   if(pendingAssets.length && state.shots.length){
-    html += '<div class="todo" style="background:var(--warn-soft);border-color:#F5D9A0">' +
-      '<span class="bad" style="color:#B46B00">一致性</span>' +
+    html += '<div class="todo" style="background:var(--warn-soft);border-color:var(--warn-line)">' +
+      '<span class="bad" style="color:var(--warn-tx)">一致性</span>' +
       '<span class="txt">还有 ' + pendingAssets.length + ' 张设定图没生成，先生成它们再出分镜图</span>' +
       '<button class="btn sm" data-act="goasset">去生成</button></div>';
   }
@@ -2612,8 +2774,8 @@ function renderToday(){
     var lrec = allLeft[lk];
     if(!lrec || !lrec.ids || !lrec.ids.length) return;
     var leftTot = num(lrec.total) || lrec.ids.length;
-    html += '<div class="todo" style="background:#EEF0FF;border-color:#DCD9FB">' +
-      '<span class="bad" style="color:#5B5BD6">续跑</span>' +
+    html += '<div class="todo" style="background:var(--main-soft);border-color:var(--main-line)">' +
+      '<span class="bad" style="color:var(--main)">续跑</span>' +
       '<span class="txt">上次' + batchLeftName(lk) + '共 ' + leftTot + ' 个，还剩 ' + lrec.ids.length + ' 个没跑完（第 ' + esc(leftNosPreview(lrec.ids)) + ' 镜）</span>' +
       '<button class="btn sm" data-act="leftrun" data-kind="' + esc(lk) + '">只跑剩余镜</button>' +
       '<button class="btn gh sm" data-act="leftjump" data-kind="' + esc(lk) + '">去定位</button>' +
@@ -2643,8 +2805,8 @@ function renderToday(){
       return '<button class="btn ' + (sel ? '' : 'gh ') + 'sm" data-act="piptoggle" data-k="' + s.k + '" title="' + esc(s.tip) + (s.on ? '' : '（当前无剩余）') + '">' +
         (sel ? svgIc('check',13) + ' ' : '') + s.n + (s.on ? (' ' + (s.k === 'lip' ? lipN : allLeft[s.k].ids.length) + ' 个') : '') + '</button>';
     }).join('');
-    html += '<div class="todo" style="background:#EEF0FF;border-color:#DCD9FB">' +
-      '<span class="bad" style="color:#5B5BD6">流水线</span>' +
+    html += '<div class="todo" style="background:var(--main-soft);border-color:var(--main-line)">' +
+      '<span class="bad" style="color:var(--main)">流水线</span>' +
       '<span class="txt">还有 ' + (plabel || '0') + (lipN ? (' + 高风险镜对口型 ' + lipN + ' 个') : '') + ' 没跑完。勾选要跑的步骤，一键串起来跑完：</span>' +
       '<div class="tools" style="margin:6px 0 0;gap:8px">' + chips + '</div>' +
       '<div class="tools" style="margin:8px 0 0;gap:8px">' +
@@ -2656,8 +2818,8 @@ function renderToday(){
      v2.26：再给一个「去挑」——把生成页筛成只看有候选待挑的镜，想手挑的人不用自己翻。 */
   var pendCand = state.shots.filter(function(s){ return Array.isArray(s._imgCand) && s._imgCand.length; }).length;
   if(pendCand){
-    html += '<div class="todo" style="background:#EAF7EE;border-color:#BFE6CB">' +
-      '<span class="bad" style="color:#1F7A3D">选优</span>' +
+    html += '<div class="todo" style="background:var(--ok-soft);border-color:var(--ok-line)">' +
+      '<span class="bad" style="color:var(--ok-tx)">选优</span>' +
       '<span class="txt">有 ' + pendCand + ' 个镜头的候选图没挑（批量生图开了 A/B 时常见）。可按评分自动选最高分，也可以只挑这几个镜手选：</span>' +
       '<button class="btn sm" data-act="autopick">批量选最高分</button>' +
       '<button class="btn gh sm" data-act="filtercand">去挑（只看待选）</button></div>';
@@ -2669,8 +2831,8 @@ function renderToday(){
     /* v2.26：能靠本地规则推定的缺料项（时长 / 章节 / 单角色）——有才显示「一键自动修复」 */
     var fixSum = healthFixSummary();
     var hs = healthSummary(hIss);
-    html += '<div class="todo" style="background:#F5F6F8;border-color:#E3E5EC">' +
-      '<span class="bad" style="color:#4B5563">体检</span>' +
+    html += '<div class="todo" style="background:var(--bg2);border-color:var(--line)">' +
+      '<span class="bad" style="color:var(--tx2)">体检</span>' +
       '<span class="txt">' + hIss.length + ' 个镜头缺关键字段：' +
       hs.order.slice(0, 3).map(function(k){ return k + ' ' + hs.byType[k]; }).join('、') +
       (hs.order.length > 3 ? ' 等' : '') + '（会拖累出图与成片）</span>' +
@@ -2790,7 +2952,7 @@ function renderGenList(){
         '<div class="ttl">'+esc(s['画面描述'] || '（未填写画面描述）')+'</div>' +
         pillFor(is) + pillFor(vs) + lipBadge(s) +
         (String(s['章节']||'').trim() ? '<span class="tag">'+esc(String(s['章节']).slice(0,14))+'</span>' : '') +
-        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#8A90A6" stroke-width="2" style="transform:rotate('+(open?90:0)+'deg);transition:.2s"><path d="M9 18l6-6-6-6"/></svg>' +
+        '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--tx3);transform:rotate('+(open?90:0)+'deg);transition:.2s"><path d="M9 18l6-6-6-6"/></svg>' +
       '</div>' +
       '<div class="gen-bd'+(open?'':' hide')+'">' +
         '<div>' +
@@ -2826,7 +2988,7 @@ function renderGenList(){
               '<button class="btn sm" data-act="audio" data-id="'+s._id+'"'+(busy?' disabled':'')+'>'+(auReady ? '重新配音' : '生成配音')+'</button>' +
               pillFor(s['配音状态'] || '未生成') +
               (durTxt ? '<span class="hint">'+durTxt+'</span>' : '') +
-              (warnSync ? '<span class="hint" style="color:#B46B00">'+warnSync+'</span>' : '') +
+              (warnSync ? '<span class="hint" style="color:var(--warn-tx)">'+warnSync+'</span>' : '') +
             '</div>' +
             auHtml +
           '</div>' +
@@ -2839,12 +3001,12 @@ function renderGenList(){
             '<button class="btn gh sm" data-act="imgcand" data-id="'+s._id+'"'+(busy?' disabled':'')+' title="一次生成多版候选图，弹出面板挑最满意的一版（候选数在设置里调）">A/B 选优</button>' +
             (Array.isArray(s._imgCand) && s._imgCand.length ? '<button class="btn gh sm" data-act="pickcand" data-id="'+s._id+'" title="还有 '+s._imgCand.length+' 张候选图没挑，点开继续选">选图('+s._imgCand.length+')</button>' : '') +
             '<button class="btn gh sm" data-act="viewimg" data-id="'+s._id+'"'+(iu?'':' disabled')+'>看大图</button>' +
-            '<button class="btn gh sm" data-act="lock" data-id="'+s._id+'"'+(iu?'':' disabled')+' style="'+(locked?'color:#B46B00;border-color:#F5D9A0':'')+'">'+(locked? svgIc('star',13)+' 基准帧' : svgIc('starO',13)+' 标为满意')+'</button>' +
+            '<button class="btn gh sm" data-act="lock" data-id="'+s._id+'"'+(iu?'':' disabled')+' style="'+(locked?'color:var(--warn-tx);border-color:var(--warn-line)':'')+'">'+(locked? svgIc('star',13)+' 基准帧' : svgIc('starO',13)+' 标为满意')+'</button>' +
             (Array.isArray(s._imgHist) && s._imgHist.length ? '<button class="btn gh sm" data-act="rollimg" data-id="'+s._id+'" title="回退到上一版图片（当前图保留在历史里）">⇄ 上一版('+s._imgHist.length+')</button>' : '') +
             '</div>' +
           '<div class="media" style="aspect-ratio:'+ar+';margin-top:12px">'+vidHtml+'</div>' +
           (s._imgNewer && (s['视频URL'] || s['口型视频URL'])
-            ? '<div class="hint" style="color:#B46B00;margin-top:4px">已换图：下方视频基于旧图生成，请点「重新生视频」让画面与新图一致。</div>'
+            ? '<div class="hint" style="color:var(--warn-tx);margin-top:4px">已换图：下方视频基于旧图生成，请点「重新生视频」让画面与新图一致。</div>'
             : '') +
           '<div class="mbtns"><button class="btn sm" data-act="vid" data-id="'+s._id+'"'+(busy || !iu ? ' disabled':'')+'>'+(vu ? '重新生视频' : '生成视频')+'</button>' +
             '<button class="btn gh sm" data-act="openvid" data-id="'+s._id+'"'+(vu?'':' disabled')+'>打开</button></div>' +
@@ -2967,12 +3129,12 @@ function renderAudit(){
   var score = 100;
   issues.forEach(function(i){ score -= (i.lv === 'bad' ? 9 : 3.5); });
   score = Math.max(0, Math.min(100, Math.round(score)));
-  var color = score >= 85 ? '#0B8F6A' : (score >= 60 ? '#B46B00' : '#EF4444');
+  var color = score >= 85 ? 'var(--ok-tx)' : (score >= 60 ? 'var(--warn-tx)' : 'var(--err-tx)');
   var html = '<div class="audit-score">一致性得分 <b style="color:' + color + ';font-size:17px">' + score + '</b> / 100' +
     ' · 角色 ' + roles.length + ' 个 · 场景 ' + scenes.length + ' 个 · 镜头 ' + state.shots.length + ' 镜' +
     (audioTotal ? ' · 配音 ' + (audioTotal - noAudio) + '/' + audioTotal : '') + '</div>';
   if(!issues.length){
-    html += '<div class="audit-row"><span class="dotb" style="background:#10B981"></span><span class="t">全部检查通过，可以放心批量出图。</span></div>';
+    html += '<div class="audit-row"><span class="dotb" style="background:var(--ok-tx)"></span><span class="t">全部检查通过，可以放心批量出图。</span></div>';
   }else{
     html += '<div class="audit">' + issues.map(function(i){
       var btn = '';
@@ -2994,19 +3156,19 @@ function renderTimeline(){
   var R = 46, C = 2 * Math.PI * R;
   $('progBox').innerHTML =
     '<div class="ring"><svg width="120" height="120" viewBox="0 0 120 120">' +
-      '<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="#EDEFF6" stroke-width="12"/>' +
-      '<circle cx="60" cy="60" r="'+R+'" fill="none" stroke="#5B5BD6" stroke-width="12" stroke-linecap="round" ' +
+      '<circle cx="60" cy="60" r="'+R+'" fill="none" style="stroke:var(--line)" stroke-width="12"/>' +
+      '<circle cx="60" cy="60" r="'+R+'" fill="none" style="stroke:var(--main)" stroke-width="12" stroke-linecap="round" ' +
         'stroke-dasharray="'+C+'" stroke-dashoffset="'+(C * (1 - pct/100))+'" transform="rotate(-90 60 60)"/>' +
-      '<text x="60" y="58" text-anchor="middle" font-size="24" font-weight="800" fill="#1B1D29">'+pct+'%</text>' +
-      '<text x="60" y="76" text-anchor="middle" font-size="11" fill="#8A90A6">成片进度</text>' +
+      '<text x="60" y="58" text-anchor="middle" font-size="24" font-weight="800" style="fill:var(--tx)">'+pct+'%</text>' +
+      '<text x="60" y="76" text-anchor="middle" font-size="11" style="fill:var(--tx3)">成片进度</text>' +
     '</svg></div>' +
     '<div class="stats">' +
       '<div class="st"><div class="n">'+s.total+'</div><div class="l">总镜头</div></div>' +
-      '<div class="st"><div class="n" style="color:#10B981">'+s.done+'</div><div class="l">视频已完成</div></div>' +
-      '<div class="st"><div class="n" style="color:'+(s.fail?'#EF4444':'#5B6076')+'">'+s.fail+'</div><div class="l">失败</div></div>' +
+      '<div class="st"><div class="n" style="color:var(--ok-tx)">'+s.done+'</div><div class="l">视频已完成</div></div>' +
+      '<div class="st"><div class="n" style="color:'+(s.fail?'var(--err-tx)':'var(--tx2)')+'">'+s.fail+'</div><div class="l">失败</div></div>' +
       '<div class="st"><div class="n">'+fmtSec(s.seconds)+'</div><div class="l">预计总时长</div></div>' +
       '<div class="st"><div class="n">'+fmtSec(s.doneSec)+'</div><div class="l">已产出时长</div></div>' +
-      '<div class="st"><div class="n" style="color:'+(s.running?'#3B82F6':'#5B6076')+'">'+s.running+'</div><div class="l">进行中</div></div>' +
+      '<div class="st"><div class="n" style="color:'+(s.running?'var(--info-tx)':'var(--tx2)')+'">'+s.running+'</div><div class="l">进行中</div></div>' +
     '</div>' +
     '<div class="hint" style="width:100%;margin-top:10px">' + usageLine() + '</div>';
   var tl = $('timeline');
@@ -3016,7 +3178,7 @@ function renderTimeline(){
     var inner = vu ? '<video src="'+esc(vu)+'" preload="metadata" muted style="pointer-events:none"></video>'
       : (iu ? '<img src="'+esc(iu)+'" referrerpolicy="no-referrer">' : '<div class="ph">未生成</div>');
     var vs = s['视频状态'] || '未生成';
-    var color = vs === '已完成' ? '#10B981' : (vs === '失败' ? '#EF4444' : ((vs==='生成中'||vs==='排队中') ? '#3B82F6' : '#C7CADA'));
+    var color = vs === '已完成' ? 'var(--ok-tx)' : (vs === '失败' ? 'var(--err-tx)' : ((vs==='生成中'||vs==='排队中') ? 'var(--info-tx)' : 'var(--tx3)'));
     return '<div class="tl-item" title="'+esc(s['画面描述']||'')+'">' +
       '<div class="tl-thumb" style="border-color:'+color+';border-width:2px;aspect-ratio:'+ar+'">'+inner+'</div>' +
       '<div class="tl-no"><span>'+esc(s['镜号'])+'</span><span style="color:'+color+'">'+esc(vs)+'</span></div>' +
@@ -4114,13 +4276,13 @@ function runCandScore(id){
       if(!el) return;
       if(!r){ el.innerHTML = '<span style="opacity:.55">—（取不到像素，未评分）</span>'; return; }
       var rec = (rs.length > 1 && i === bi);
-      var col = r.score >= 70 ? '#4ade80' : (r.score >= 45 ? '#fbbf24' : '#f87171');
+      var col = r.score >= 70 ? 'var(--ok-tx)' : (r.score >= 45 ? 'var(--warn-tx)' : 'var(--err-tx)');
       el.innerHTML = '<b style="color:' + col + ';font-size:14px">' + r.score + '</b> 分' +
         (r.cons != null ? '<span style="opacity:.7"> · 一致性 ' + r.cons + '</span>' : '') +
         (r.safe != null ? '<span style="opacity:.7"> · 构图 ' + r.safe + '</span>' : '') +
         (r.subj != null ? '<span style="opacity:.7"> · 主体 ' + r.subj + '</span>' : '') +
         '<div style="opacity:.8">' + esc(r.tags.length ? r.tags.join('、') : '清晰度 / 曝光 / 色彩均正常') + '</div>' +
-        (rec ? '<div style="color:#4ade80;font-weight:600">'+svgIc('star',13)+' 推荐</div>' : '');
+        (rec ? '<div style="color:var(--ok-tx);font-weight:600">'+svgIc('star',13)+' 推荐</div>' : '');
       var btn = box.querySelector('[data-cbact="pick"][data-i="' + i + '"]');
       if(btn && rec) btn.innerHTML = svgIc('check',13) + ' 选 ' + String.fromCharCode(65 + i) + '（推荐）';
     });
@@ -6357,7 +6519,7 @@ function trackAdviceTxt(sz){
     ? '已开「整轨压缩」（导出 .m4a，约 ' + fmtBytes(m4a) + '），比 wav 省 ' + save + '%'
     : '转成压缩版（.m4a 约 ' + fmtBytes(m4a) + '、mp3 约 ' + fmtBytes(mp3) + '）可省 ' + save + '%';
   return '<div style="color:var(--tx3);margin-top:2px">整轨 ' + fmtBytes(wav) + '：' + tip +
-    (wav > 20 * 1024 * 1024 && !on ? '　<span style="color:#B45309">已超 20 MB，建议到设置里开「整轨压缩」</span>' : '') + '</div>';
+    (wav > 20 * 1024 * 1024 && !on ? '　<span style="color:var(--warn-tx)">已超 20 MB，建议到设置里开「整轨压缩」</span>' : '') + '</div>';
 }
 /* v2.18：导出前的即时预览——打完包才发现「范围选错了/导了空包」很浪费时间，
    这里在导出中心实时算出「本次会导出几镜、大概多长、大概多大」，并提示空范围。 */
@@ -6374,7 +6536,7 @@ function updExpPreview(){
   var sizeTxt = '预计体积 <b>' + (sz.approx ? '≈' : '') + fmtBytes(sz.hasAud ? sz.total : sz.text) + '</b>' +
     (sz.hasAud ? '<span style="color:var(--tx3)">（含整轨 ' + fmtBytes(sz.track) + '；不勾整轨约 ' + fmtBytes(sz.text) + '）</span>' : '');
   el.innerHTML = '本次将导出 <b>' + list.length + '</b> / ' + state.shots.length + ' 镜 · 预计时长 <b>' + fmtSec(Math.round(secs)) + '</b> · ' + sizeTxt +
-    (empty ? '　<span style="color:#EF4444">（此范围没有镜头，换个范围再打包）</span>' : '') +
+    (empty ? '　<span style="color:var(--err-tx)">（此范围没有镜头，换个范围再打包）</span>' : '') +
     '　<span style="color:var(--tx3)">范围：' + esc(scopeLabel()) + '</span>' +
     (empty ? '' : sizeBreakTxt(sz) + trackAdviceTxt(sz));
 }
@@ -7457,7 +7619,7 @@ function auditShots(){
     var order = { err:0, warn:1, info:2 };
     issues.sort(function(a, b){ return (order[a.lv] - order[b.lv]) || (num(a.no) - num(b.no)); });
     $('qaMsg').innerHTML = issues.map(function(it, i){
-      var cls = it.lv === 'err' ? '#D93A3A' : (it.lv === 'warn' ? '#B46B00' : '#5B6076');
+      var cls = it.lv === 'err' ? 'var(--err-tx)' : (it.lv === 'warn' ? 'var(--warn-tx)' : 'var(--tx2)');
       var btns = '';
       if(it.act === 'dur') btns = '<button class="btn sm" data-qa="'+i+'" data-act="dur">改为 ' + it.sec + ' 秒</button>';
       else if(it.act === 'role') btns = '<button class="btn sm" data-qa="'+i+'" data-act="role">建角色卡</button>';
@@ -7551,7 +7713,7 @@ function renderExtractPreview(){
       '<span><b>' + nm + '</b>' + dup +
       '<div class="hint" style="margin-top:2px">' + esc([x.gender_age, x.hair, x.top, x.bottom, x.accessory].filter(Boolean).join(' · ')) + '</div>' +
       '<div class="hint" style="margin-top:2px">性格：' + esc(x.persona || '—') + '　音色：' + esc(x.voice || '—') + '</div>' +
-      '<div class="hint" style="margin-top:2px;color:#5B5BD6">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
+      '<div class="hint" style="margin-top:2px;color:var(--main)">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
   }).join('') : '<div class="hint">没提取到角色</div>';
   var sHtml = EX.scenes.length ? EX.scenes.map(function(x, i){
     var nm = esc(String(x.name).trim());
@@ -7560,7 +7722,7 @@ function renderExtractPreview(){
       '<input type="checkbox" data-ex="s' + i + '" checked style="margin-top:3px">' +
       '<span><b>' + nm + '</b>' + dup +
       '<div class="hint" style="margin-top:2px">' + esc([x.time_light, x.props].filter(Boolean).join(' · ')) + '</div>' +
-      '<div class="hint" style="margin-top:2px;color:#5B5BD6">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
+      '<div class="hint" style="margin-top:2px;color:var(--main)">EN：' + esc(String(x.en || '').slice(0, 160)) + '</div></span></label>';
   }).join('') : '<div class="hint">没提取到场景</div>';
   $('exTitle').textContent = 'AI 提取到 ' + EX.roles.length + ' 个角色、' + EX.scenes.length + ' 个场景';
   $('exMsg').innerHTML =
@@ -7890,10 +8052,10 @@ function showHealthBox(){
   var rows = healthGroupRows(shown).map(function(g){
     var openIt = (g.type in hgOpen) ? !!hgOpen[g.type] : !!g.hard;
     var head = '<summary style="cursor:pointer;padding:6px 2px;font-weight:600">' +
-      (g.hard ? '<span style="color:#B45309">'+svgIc('dot',12)+'</span> ' : '<span style="color:var(--tx3)">'+svgIc('dotO',12)+'</span> ') +
+      (g.hard ? '<span style="color:var(--warn-tx)">'+svgIc('dot',12)+'</span> ' : '<span style="color:var(--tx3)">'+svgIc('dotO',12)+'</span> ') +
       esc(g.type) +
       ' <span style="font-weight:400;color:var(--tx3)">' + g.rows.length + ' 条</span>' +
-      (g.fixKind ? ' <span style="font-weight:400;color:#1F7A3D">可自动修复</span>' : '') +
+      (g.fixKind ? ' <span style="font-weight:400;color:var(--ok-tx)">可自动修复</span>' : '') +
       '</summary>';
     var body = g.rows.map(function(x){
       var extra = x.issues.length > 1 ? '<span style="color:var(--tx3)">　（共 ' + x.issues.length + ' 项）</span>' : '';
@@ -8353,8 +8515,8 @@ function renderChapters(){
     }
   });
   var sum = '<div class="hint" style="padding:8px 14px 2px">共 ' + state.chapters.length + ' 章 · 已完成 ' + doneN +
-    (badN ? ' · <b style="color:#B3261E">失败 ' + badN + '</b>' : '') +
-    (leftN ? ' · <b style="color:#B46B00">部分完成 ' + leftN + '</b>' : '') +
+    (badN ? ' · <b style="color:var(--err-tx)">失败 ' + badN + '</b>' : '') +
+    (leftN ? ' · <b style="color:var(--warn-tx)">部分完成 ' + leftN + '</b>' : '') +
     ((badN || leftN) ? '（点「开始流水线」只会重跑这些有问题的章）' : '') + '</div>';
   box.innerHTML = sum + state.chapters.map(function(c, i){
     var cls = 'ch' + (c.sel ? ' sel' : '') + (c.st === '完成' ? ' done' : '') + (c.st === '进行中' ? ' on' : '');
@@ -8366,7 +8528,7 @@ function renderChapters(){
       '<span class="no">'+esc(c.no)+'</span>' +
       '<span class="t">'+esc(c.title)+'</span>' +
       '<span class="n">'+Math.max(1, Math.round(c.len / 1000))+'k字</span>' +
-      (c.adapted ? '<span class="tag" style="font-size:11px;color:#B46B00;background:#FDF6E7;border:1px solid #F5D9A0;border-radius:8px;padding:1px 8px">已剧本化</span>' : '') +
+      (c.adapted ? '<span class="tag" style="font-size:11px;color:var(--warn-tx);background:var(--warn-soft);border:1px solid var(--warn-line);border-radius:8px;padding:1px 8px">已剧本化</span>' : '') +
       (c.st ? '<span class="st'+stCls+'">'+esc(c.st)+'</span>' : '') +
       '<span style="flex:1"></span>' +
       '<button class="btn gh sm" data-chact="adapt" title="AI 改写成对白化、强钩子的短剧剧本，拆镜更准">'+(c.adapted ? '重新剧本化' : 'AI 剧本化')+'</button>' +
@@ -9467,6 +9629,7 @@ function bind(){
       case 'projrename': { var rp = t.getAttribute('data-pid'); if(rp) askInput('重命名剧目', projName(rp) || '剧目').then(function(n){ if(n) renameProject(rp, n); }); break; }
       case 'projdelete': { var dp = t.getAttribute('data-pid'); if(dp) askConfirm('删除剧目「' + (projName(dp) || '') + '」？该剧目下的分镜与设定卡会一并清除（不可恢复）。', '删除', true).then(function(ok){ if(ok) deleteProject(dp); }); break; }
       case 'projclose': closeProjMgr(); closeNewProjDlg(); break;
+      case 'theme': toggleTheme(); break;          /* v2.62：顶栏一键切换浅色 / 深色 */
       case 'serialstop': stopSerial(); break;          /* v2.32：批量跑到一半可以叫停 */
       case 'openshot': setView('gen'); state.expanded[id] = true; renderGenList();
         setTimeout(function(){ var el = document.querySelector('.gen[data-id="'+id+'"]'); if(el) el.scrollIntoView({behavior:'smooth', block:'center'}); }, 80);
@@ -10158,6 +10321,7 @@ function deleteProject(pid){
 }
 
 function init(){
+  initTheme();                       /* v2.62：同步主题开关文案（属性已由 head 里的引导脚本设好） */
   ensureProjects();                 /* v2.49：先确定当前剧目，再按 pid 命名空间加载数据 */
   ensureBedtime();                  /* v2.57：先恢复睡前故事（多故事索引 + 当前故事正文/音频），再渲染 */
   loadCfg();
@@ -11604,23 +11768,23 @@ function buildBedtimeShell(){
     '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px;flex-wrap:wrap">'
     + '  <span style="font-size:20px">🌙 儿童睡前故事生成器</span>'
     + '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-    + '    <label style="font-size:13px;color:#9aa">编辑故事：<select id="bed-story-select" style="padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">编辑故事：<select id="bed-story-select" style="padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></select></label>'
     + '    <button id="bed-story-new" class="bed-btn" style="padding:6px 10px">＋ 新建</button>'
     + '    <button id="bed-story-del" class="bed-btn" style="padding:6px 10px">🗑 删除</button>'
     + '  </div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start">'
     + '  <div style="flex:1 1 320px;min-width:280px">'
-    + '    <label style="display:block;font-size:13px;color:#9aa">故事主题</label>'
-    + '    <textarea id="bed-theme" rows="2" placeholder="例如：一只怕黑的小熊，在森林里找星星" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid #345;background:#0e1530;color:#e8ecff"></textarea>'
+    + '    <label style="display:block;font-size:13px;color:var(--tx2)">故事主题</label>'
+    + '    <textarea id="bed-theme" rows="2" placeholder="例如：一只怕黑的小熊，在森林里找星星" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></textarea>'
     + '  </div>'
     + '  <div style="flex:1 1 320px;min-width:280px;display:grid;grid-template-columns:1fr 1fr;gap:8px">'
-    + '    <label style="font-size:13px;color:#9aa">适读年龄<select id="bed-age" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>3-5 岁</option><option selected>5-8 岁</option><option>6-10 岁</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">页数<select id="bed-pages" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">画风<select id="bed-art" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>童话水彩绘本</option><option>柔和 3D 卡通</option><option>蜡笔手绘</option><option>国风水墨</option><option>梦幻光影</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">比例<select id="bed-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option value="3:4" selected>3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option><option value="9:16">9:16 手机</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">旁白音色<select id="bed-voice" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>温柔女声</option><option>慈爱爷爷</option><option>柔和男声</option><option>精灵妹妹</option></select></label>'
-    + '    <label style="font-size:13px;color:#9aa">情绪风格<select id="bed-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"><option>温柔</option><option>神秘</option><option>欢快</option><option>宁静</option><option>俏皮</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">适读年龄<select id="bed-age" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>3-5 岁</option><option selected>5-8 岁</option><option>6-10 岁</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">页数<select id="bed-pages" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>4</option><option selected>6</option><option>8</option><option>10</option><option>12</option><option>14</option><option>16</option><option>18</option><option>20</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">画风<select id="bed-art" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>童话水彩绘本</option><option>柔和 3D 卡通</option><option>蜡笔手绘</option><option>国风水墨</option><option>梦幻光影</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">比例<select id="bed-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="3:4" selected>3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option><option value="9:16">9:16 手机</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">旁白音色<select id="bed-voice" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>温柔女声</option><option>慈爱爷爷</option><option>柔和男声</option><option>精灵妹妹</option></select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">情绪风格<select id="bed-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>温柔</option><option>神秘</option><option>欢快</option><option>宁静</option><option>俏皮</option></select></label>'
     + '  </div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">'
@@ -11635,11 +11799,11 @@ function buildBedtimeShell(){
     + '  <button id="bed-export" class="bed-btn">⬇ 导出绘本</button>'
     + '  <button id="bed-merge" class="bed-btn">④b 合成单视频(ffmpeg)</button>'
     + '</div>'
-    + '<div id="bed-status" style="font-size:13px;color:#8ad;min-height:18px;margin-bottom:6px"></div>'
+    + '<div id="bed-status" style="font-size:13px;color:var(--info);min-height:18px;margin-bottom:6px"></div>'
     + '<div id="bed-charref"></div>'
-    + '<div id="bed-stage" style="display:none;margin:8px 0;padding:10px;border:1px solid #345;border-radius:10px;background:#0b1030">'
+    + '<div id="bed-stage" style="display:none;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
     + '  <img id="bed-stage-img" style="width:100%;max-width:360px;display:block;margin:0 auto;border-radius:8px" alt="绘本">'
-    + '  <div id="bed-stage-cap" style="font-size:13px;color:#cdd;margin:8px 0;text-align:center"></div>'
+    + '  <div id="bed-stage-cap" style="font-size:13px;color:var(--tx);margin:8px 0;text-align:center"></div>'
     + '  <audio id="bed-stage-audio" style="width:100%;display:none"></audio>'
     + '  <div style="display:flex;gap:8px;justify-content:center">'
     + '    <button id="bed-prev" class="bed-btn">‹ 上一页</button>'
@@ -11653,15 +11817,15 @@ function buildBedtimeShell(){
     + '  <div id="bed-vshot-box" style="margin:8px 0">'
     + '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0">'
     + '      <button id="bed-resplit" class="bed-btn">↻ 重新拆镜</button>'
-    + '      <label style="font-size:13px;color:#9aa">镜头数<input id="bed-vshot-n" type="number" min="3" max="24" style="width:56px;padding:5px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></label>'
-    + '      <label style="font-size:13px;color:#9aa">每镜秒数(5-12)<input id="bed-vshot-sec" type="number" min="5" max="12" style="width:56px;padding:5px;border-radius:6px;border:1px solid #345;background:#0e1530;color:#e8ecff"></label>'
+    + '      <label style="font-size:13px;color:var(--tx2)">镜头数<input id="bed-vshot-n" type="number" min="3" max="24" style="width:56px;padding:5px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
+    + '      <label style="font-size:13px;color:var(--tx2)">每镜秒数(5-12)<input id="bed-vshot-sec" type="number" min="5" max="12" style="width:56px;padding:5px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
     + '      <button id="bed-vshot-play" class="bed-btn">▶ 连播全部镜头</button>'
-    + '      <span style="font-size:12px;color:#789">首帧取对应绘本页插画，人物/画风与绘本一致</span>'
+    + '      <span style="font-size:12px;color:var(--tx3)">首帧取对应绘本页插画，人物/画风与绘本一致</span>'
     + '    </div>'
-    + '    <div id="bed-vshot-status" style="font-size:13px;color:#8ad;min-height:16px;margin:4px 0"></div>'
+    + '    <div id="bed-vshot-status" style="font-size:13px;color:var(--info);min-height:16px;margin:4px 0"></div>'
     + '    <div id="bed-vshots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:6px"></div>'
     + '  </div>'
-    + '  <div id="bed-video-status" style="font-size:13px;color:#8ad;min-height:16px;margin:4px 0"></div>'
+    + '  <div id="bed-video-status" style="font-size:13px;color:var(--info);min-height:16px;margin:4px 0"></div>'
     + '  <div id="bed-video-clips"></div>'
     + '  <video id="bed-movie" controls style="width:100%;max-width:360px;display:none;margin:6px auto;border-radius:8px"></video>'
     + '</div>'
@@ -11716,7 +11880,7 @@ function buildBedtimeShell(){
   }
   if(!box._styled){
     var st = document.createElement('style');
-    st.textContent = '.bed-btn{padding:7px 12px;border-radius:8px;border:1px solid #3a5;border:1px solid #345;background:#16204a;color:#dfe6ff;cursor:pointer;font-size:13px}.bed-btn:hover{background:#1d2c63}.bed-card{background:#0e1530;border:1px solid #2a3566;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}.bed-card-img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#1a2348}.bed-card-txt{font-size:12px;color:#cdd;padding:8px;min-height:48px}.bed-card-aud{padding:0 8px 8px}.bed-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid #345;background:#16204a;color:#dfe6ff;cursor:pointer;font-size:12px}'
+    st.textContent = '.bed-btn{padding:7px 12px;border-radius:8px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:13px;transition:background .15s var(--ease)}.bed-btn:hover{background:var(--hover)}.bed-card{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}.bed-card-img{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--bg2)}.bed-card-txt{font-size:12px;color:var(--tx2);padding:8px;min-height:48px}.bed-card-aud{padding:0 8px 8px}.bed-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:12px}'
     /* 全屏覆盖：内联样式（max-width:360px 等）优先级高于样式表，必须用 !important 才能放大 */
     + '#bed-stage.bed-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;z-index:9999!important;background:#000!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;padding:16px!important;border-radius:0!important;border:none!important;margin:0!important}'
     + '#bed-stage.bed-full #bed-stage-img{width:auto!important;height:auto!important;max-width:92vw!important;max-height:72vh!important;object-fit:contain!important;border-radius:12px!important;margin:0 auto!important;display:block!important}'
@@ -11740,16 +11904,16 @@ function renderBedtime(){
   var cr = $('bed-charref');
   if(cr){
     var thumb = bt.charRefURL
-      ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid #345;flex:0 0 auto">'
-      : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed #345;display:flex;align-items:center;justify-content:center;color:#789;font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
+      ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:0 0 auto">'
+      : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
     var desc = (bt.charDesc && String(bt.charDesc).trim())
       ? ('主角设定：' + String(bt.charDesc))
       : '点「② 生成绘本插画」会先自动生成一张主角设定图，之后每一页都以它为参考，人物形象全程统一。';
-    cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid #345;border-radius:10px;background:#0b1030">'
+    cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
       + thumb
-      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:#8ad">🎯 角色设定图（人物一致性的关键）</div>'
-      + '<div style="font-size:12px;color:#9aa;line-height:1.5">' + desc
-      + (bt.charRefErr ? ' <span style="color:#f99">上次失败：' + bt.charRefErr + '</span>' : '')
+      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:var(--info)">🎯 角色设定图（人物一致性的关键）</div>'
+      + '<div style="font-size:12px;color:var(--tx2);line-height:1.5">' + desc
+      + (bt.charRefErr ? ' <span style="color:var(--err-tx)">上次失败：' + bt.charRefErr + '</span>' : '')
       + '</div></div>'
       + '<button id="bed-regen-charref" class="bed-btn">' + (bt.charRefURL ? '↻ 重画角色设定' : '🎨 生成角色设定') + '</button>'
       + '</div>';
@@ -11771,22 +11935,22 @@ function renderBedtime(){
   if(vsc && !bt._moviePlaying){
     vsc.innerHTML = '';
     if(!bt.vshots.length){
-      vsc.innerHTML = '<div style="font-size:12px;color:#9aa;padding:8px">尚未拆镜。点「④ 生成短视频」：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
+      vsc.innerHTML = '<div style="font-size:12px;color:var(--tx2);padding:8px">尚未拆镜。点「④ 生成短视频」：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
     }
     bt.vshots.forEach(function(v, i){
       var pg = bt.pages[v.pageIdx];
       var card = document.createElement('div'); card.className = 'bed-card';
-      if(v.vstat === '失败') card.style.borderColor = '#a55';
+      if(v.vstat === '失败') card.style.borderColor = 'var(--err-line)';
       var head = document.createElement('div');
-      head.style.cssText = 'font-size:12px;color:#8ad;padding:8px 8px 2px;line-height:1.5';
+      head.style.cssText = 'font-size:12px;color:var(--info);padding:8px 8px 2px;line-height:1.5';
       head.textContent = '第 ' + v.no + ' 镜 · 第 ' + (v.pageIdx + 1) + ' 页 · ' + v.seconds + 's'
         + (v.shotSize ? ' · ' + v.shotSize : '') + (v.camera ? ' · ' + v.camera : '')
         + (pg && !bedIsRealImg(pg.imgURL) ? ' · 该页无真实插画（将文生视频）' : '');
       var sc = document.createElement('div');
-      sc.style.cssText = 'font-size:12px;color:#cdd;padding:2px 8px;line-height:1.5';
+      sc.style.cssText = 'font-size:12px;color:var(--tx);padding:2px 8px;line-height:1.5';
       sc.textContent = v.scene || v.prompt || '';
       var meta = document.createElement('div');
-      meta.style.cssText = 'font-size:12px;color:#9aa;padding:2px 8px;line-height:1.5';
+      meta.style.cssText = 'font-size:12px;color:var(--tx2);padding:2px 8px;line-height:1.5';
       meta.textContent = (v.amb ? '环境声：' + v.amb + '　' : '') + (v.narration ? '旁白：' + v.narration : '');
       card.appendChild(head); card.appendChild(sc); card.appendChild(meta);
       if(v.vidURL){
@@ -11795,12 +11959,12 @@ function renderBedtime(){
         card.appendChild(vd);
       } else if(v.vstat === '失败'){
         var er = document.createElement('div');
-        er.style.cssText = 'font-size:12px;color:#f99;padding:4px 8px;line-height:1.4';
+        er.style.cssText = 'font-size:12px;color:var(--err-tx);padding:4px 8px;line-height:1.4';
         er.textContent = '第 ' + v.no + ' 镜失败：' + (v.vidErr || '未知错误') + '（可点下方按钮重做此镜）';
         card.appendChild(er);
       } else if(v.vstat === '排队中' || v.vstat === '生成中'){
         var wip = document.createElement('div');
-        wip.style.cssText = 'font-size:12px;color:#8ad;padding:4px 8px';
+        wip.style.cssText = 'font-size:12px;color:var(--info);padding:4px 8px';
         wip.textContent = v.vstat + '…（可关闭页面，任务会在后台继续；刷新后自动恢复进度）';
         card.appendChild(wip);
       }
@@ -11828,16 +11992,16 @@ function renderBedtime(){
     if(planned){
       var h = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0">'
         + '<button id="bed-movie-play" class="bed-btn">▶ 连播全部片段</button>'
-        + '<span style="font-size:12px;color:#9aa">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与③单独下载的 TTS 音色不同）'
-        + (failed ? ' · <span style="color:#f99">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ④ 走新流程）</span>' : '') + '</span></div>';
+        + '<span style="font-size:12px;color:var(--tx2)">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与③单独下载的 TTS 音色不同）'
+        + (failed ? ' · <span style="color:var(--err-tx)">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ④ 走新流程）</span>' : '') + '</span></div>';
       bt.pages.forEach(function(p, pi){
         if(!Array.isArray(p.clips)) return;
         p.clips.forEach(function(u, si){
           if(u){
-            h += '<div style="margin:6px 0"><div style="font-size:12px;color:#9aa">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '</div>'
+            h += '<div style="margin:6px 0"><div style="font-size:12px;color:var(--tx2)">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '</div>'
               + '<video src="' + u + '" controls style="width:100%;max-width:360px;display:block;border-radius:8px"></video></div>';
           } else {
-            h += '<div style="margin:6px 0;padding:6px 8px;border:1px dashed #a55;border-radius:8px;font-size:12px;color:#f99">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '：失败/缺失（旧版数据，重做请用上方新分镜）</div>';
+            h += '<div style="margin:6px 0;padding:6px 8px;border:1px dashed var(--err-line);border-radius:8px;font-size:12px;color:var(--err-tx)">第 ' + (pi + 1) + ' 页 · 片段 ' + (si + 1) + '：失败/缺失（旧版数据，重做请用上方新分镜）</div>';
           }
         });
       });
@@ -11849,8 +12013,8 @@ function renderBedtime(){
   var mg = $('bed-merged');
   if(mg){
     if(bt.mergedAudioURL){
-      mg.innerHTML = '<div style="margin:8px 0;padding:10px;border:1px solid #345;border-radius:10px;background:#0b1030">'
-        + '<div style="font-size:13px;color:#8ad;margin-bottom:6px">🎧 合成单音频（' + (bt.mergedCount||0) + ' 段，段间 0.3s 停顿）</div>'
+      mg.innerHTML = '<div style="margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
+        + '<div style="font-size:13px;color:var(--info);margin-bottom:6px">🎧 合成单音频（' + (bt.mergedCount||0) + ' 段，段间 0.3s 停顿）</div>'
         + '<audio id="bed-merged-audio" controls style="width:100%"></audio>'
         + '<button id="bed-merged-dl" class="bed-btn" style="margin-top:8px">⬇ 下载单音频 (WAV)</button>'
         + '</div>';
@@ -11863,19 +12027,19 @@ function renderBedtime(){
   pg.innerHTML = '';
   bt.pages.forEach(function(p, i){
     var card = document.createElement('div'); card.className = 'bed-card';
-    if(p.imgErr) card.style.borderColor = '#a55';               /* 失败页红框标出，一眼可见 */
+    if(p.imgErr) card.style.borderColor = 'var(--err-line)';               /* 失败页红框标出，一眼可见 */
     var img = document.createElement('img'); img.className = 'bed-card-img'; img.src = p.imgURL || demoImage(i, p.text, bt.artStyle); img.alt = '第 ' + (i + 1) + ' 页';
     var txt = document.createElement('div'); txt.className = 'bed-card-txt'; txt.textContent = (i + 1) + '. ' + (p.text || '');
     /* 插画失败/缺失提示：刷新后依然能看到是哪一页失败、为什么（imgErr 已随故事落盘） */
     if(p.imgErr){
       var er = document.createElement('div');
-      er.style.cssText = 'font-size:12px;color:#f99;padding:0 8px 6px;line-height:1.4';
+      er.style.cssText = 'font-size:12px;color:var(--err-tx);padding:0 8px 6px;line-height:1.4';
       er.textContent = '插画失败：' + p.imgErr + '（点下方按钮仅重画此页）';
       card.appendChild(er);
     }
     var aud = document.createElement('div'); aud.className = 'bed-card-aud';
     if(p.audURL){ var a = document.createElement('audio'); a.controls = true; a.src = p.audURL; a.style.width = '100%'; aud.appendChild(a); }
-    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr : '（未生成音频）'; aud.style.color = '#888'; aud.style.fontSize = '12px'; }
+    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr : '（未生成音频）'; aud.style.color = 'var(--tx3)'; aud.style.fontSize = '12px'; }
     var dl = document.createElement('button'); dl.textContent = '下载音频'; dl.onclick = function(){ downloadPageAudio(i); };
     /* v2.59：单页重画——对某一幅插画不满意（或上次失败）时只重做这一页，不动其它页 */
     var rg = document.createElement('button');
