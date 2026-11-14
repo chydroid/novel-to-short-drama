@@ -10757,7 +10757,7 @@ function applyStory(obj, target){
   bt.pages = (obj.pages || []).map(function(p){
     return { text:String(p.text || ''), imgPrompt:String(p.imgPrompt || p.text || ''), imgURL:'', audURL:'', audB64:'', audMime:'', audRemote:false, imgErr:'', audErr:'' };
   });
-  /* v2.60：故事内容整体更换 → 旧分镜作废（要求按最新完整故事重新拆镜），下次点 ④ 自动重拆 */
+  /* v2.60：故事内容整体更换 → 旧分镜作废（要求按最新完整故事重新拆镜），下次点 ⑤ 自动重拆 */
   bt.vshots = []; bt.vshotSig = ''; bt.videoStatus = '';
   bt.status = '故事已生成（' + bt.pages.length + ' 页）';
   saveStoryData(bt);
@@ -10772,6 +10772,36 @@ function applyStory(obj, target){
  *      extra_body.image=[charRefURL] 把它作为参考图传给接口（主流程副图同款机制），
  *      模型有图可依，人物/服装/配色才不会每页重新抽卡；
  *   ③ 画风令牌：artStyle + 情绪每页固定注入，整本统一调性。 */
+/* -------- v2.64：角色设定是「生成短视频」的硬前置 --------
+ * 视频接口并不直接读 charRefURL：它的首帧是绘本插画，而插画的人物一致性
+ * 全靠这张角色设定图锚定（genBedtimeImage 把 [charRefURL] 作为参考图传给接口）。
+ * 跳过设定直接出片，等于每一镜重新抽卡，主角形象会逐镜漂移。
+ * 因此所有「会向视频接口提交任务」的入口统一过一道门禁，
+ * 不依赖按钮 disabled —— 控制台调用 / 旧数据 / 其它入口都可能绕过 UI。
+ * 注意只认「设定图」：文字锚点 charDesc 是 ① 生成故事时顺带产出的，不构成一次显式生成动作。 */
+function bedCharRefReady(){
+  var bt = state.bedtime;
+  return !!(bt && bt.charRefURL && String(bt.charRefURL).trim());
+}
+function bedRequireCharRef(){
+  if(bedCharRefReady()) return true;
+  var bt = state.bedtime;
+  var msg = (bt && bt._charRefRunning)
+    ? '角色设定图正在生成，请稍候…完成后即可生成短视频'
+    : '请先完成「② 生成角色设定」——它是生成短视频的前置条件，用来锁定每镜的主角形象';
+  toast(msg);
+  try{
+    var gate = $('bed-gate');
+    if(gate && gate.classList){
+      gate.classList.remove('bed-gate-flash');
+      void gate.offsetWidth;                       /* 强制重排，让高亮动画可重复触发 */
+      gate.classList.add('bed-gate-flash');
+      if(gate.scrollIntoView) gate.scrollIntoView({ block:'nearest' });
+    }
+  }catch(e){}
+  renderBedtime();
+  return false;
+}
 function bedCharDesc(){
   var bt = state.bedtime || {};
   if(bt.charDesc && String(bt.charDesc).trim()) return String(bt.charDesc).trim();
@@ -10879,7 +10909,7 @@ function genBedtimeImage(p, idx){
 }
 /* v2.59：插画「续生成」计划（纯函数，便于单测）：
  * 默认只挑「没有插画」「上次生成失败（imgErr）」或「只有演示占位图」的页——个别插画失败时，
- * 再次点 ② 只重试这些页，不再把已成功的全部重做、浪费配额；
+ * 再次点 ③ 只重试这些页，不再把已成功的全部重做、浪费配额；
  * forceAll（点「全部重画插画」）时整本重画。 */
 function bedIsRealImg(u){ return !!u && String(u).indexOf('data:image/svg') !== 0; }
 function bedImgPlan(bt, forceAll){
@@ -10928,7 +10958,7 @@ function genBedtimeImages(forceAll){
   if(bt._genImgRunning){ toast('插画生成中，请稍候…'); return; }
   var pl = bedImgPlan(bt, forceAll);
   if(!pl.plan.length){
-    bt.status = '绘本插画已全部生成（' + bt.pages.length + ' 页）— 再次点击 ② 不会重复生成；可点单页「↻ 重画插画」只重做某一页';
+    bt.status = '绘本插画已全部生成（' + bt.pages.length + ' 页）— 再次点击 ③ 不会重复生成；可点单页「↻ 重画插画」只重做某一页';
     renderBedtime(); toast('插画已全部生成，没有失败页需要重试');
     return;
   }
@@ -10944,12 +10974,12 @@ function genBedtimeImages(forceAll){
       var failN = bt.pages.filter(function(p){ return p.imgErr; }).length;
       var leftN = pl.plan.length - attempted;      /* 本次还没轮到的页（早停时 > 0） */
       if(aborted){
-        bt.status = '绘本插画已因 API 速率限制暂停（本次成功 ' + runOk + ' 张，剩余 ' + leftN + ' 张未尝试）— 免费账号有速率限额，请等 1-2 分钟再点 ②（只补剩余的），或升级 Token Plan';
-        toast('连续 ' + limitStreak + ' 张插画因 API 速率限制失败，已暂停整批（剩余 ' + leftN + ' 张未尝试）。请等 1-2 分钟再点 ② 只补剩余页（不会重复计费），或升级 Token Plan');
+        bt.status = '绘本插画已因 API 速率限制暂停（本次成功 ' + runOk + ' 张，剩余 ' + leftN + ' 张未尝试）— 免费账号有速率限额，请等 1-2 分钟再点 ③（只补剩余的），或升级 Token Plan';
+        toast('连续 ' + limitStreak + ' 张插画因 API 速率限制失败，已暂停整批（剩余 ' + leftN + ' 张未尝试）。请等 1-2 分钟再点 ③ 只补剩余页（不会重复计费），或升级 Token Plan');
       }
       else if(failN){
-        bt.status = '绘本插画完成（' + failN + ' 张失败）— 再次点击 ② 只重试失败页，或点单页「↻ 重画插画」';
-        toast('绘本插画完成，' + failN + ' 张失败（再点 ② 只重试失败页）');
+        bt.status = '绘本插画完成（' + failN + ' 张失败）— 再次点击 ③ 只重试失败页，或点单页「↻ 重画插画」';
+        toast('绘本插画完成，' + failN + ' 张失败（再点 ③ 只重试失败页）');
       }
       else {
         bt.status = '绘本插画完成（' + bt.pages.length + ' 页全部成功）';
@@ -10981,7 +11011,7 @@ function genBedtimeImages(forceAll){
         if(state.bedtimeId !== myId) return;
         console.error(e); p._imgRunning = false; p.imgErr = guessCorsMsg(e); runFail++;
         /* v2.62：连续 2 页限流失败 → 早停。窗口明显没恢复，把剩余页全撞一遍只是浪费
-           几分钟时间和更多 429；停下来说明原因，用户等窗口过去再点 ② 只补剩余页 */
+           几分钟时间和更多 429；停下来说明原因，用户等窗口过去再点 ③ 只补剩余页 */
         if(isApiLimitErr(null, p.imgErr)){
           limitStreak++;
           bedCoolSet(limitStreak >= 2 ? 120000 : 60000);
@@ -11166,13 +11196,14 @@ function genOneClip(p, seg){
 /* 生成短视频（Agnes V2.0 音画同步）：支持「部分生成 / 断点续生成」边界情况
  * - 各页 clips 与 splitNarration(text) 的分段一一对齐（按索引存放，失败/未生成为 null），
  *   杜绝「中间段失败导致后续片段在数组里前移」的错位。
- * - 再次点击 ④ 时，已成功的片段直接跳过（续生成），不再整体重做、不浪费配额。
+ * - 再次点击 ⑤ 时，已成功的片段直接跳过（续生成），不再整体重做、不浪费配额。
  * - 缺真实插画的页（imgURL 为空或为演示 SVG）跳过并标注，不拿空首帧去请求。
  * - 单页片段数随故事文本改变时，自动按新分段数重建 clips 占位（旧片段作废重做）。
  * - 运行锁防止连续点击起多条链抢写同一数组。 */
 function genBedtimeVideo(){
   var bt = state.bedtime, myId = bt.id;
   if(!bt.pages.length){ toast('请先生成故事'); return; }
+  if(!bedRequireCharRef()) return;                 /* v2.64：角色设定硬前置 */
   if(!bt.pages[0].imgURL){ toast('请先生成故事与绘本插画（需真实图片 URL 作参考帧）'); return; }
   if(!hasAgnesKey()){
     toast('未配置 Agnes Key：改用「播放绘本」做浏览器内预览');
@@ -11202,7 +11233,7 @@ function genBedtimeVideo(){
   if(!plan.length){
     bt._genVideoRunning = false;
     bt.videoStatus = done0
-      ? ('短视频已全部生成（' + done0 + ' 段）— 再次点击 ④ 不会重复生成' + (skippedPages ? '，' + skippedPages + ' 页缺图跳过' : ''))
+      ? ('短视频已全部生成（' + done0 + ' 段）— 再次点击 ⑤ 不会重复生成' + (skippedPages ? '，' + skippedPages + ' 页缺图跳过' : ''))
       : '没有可生成的旁白文本';
     renderBedtime();
     if(skippedPages) toast(skippedPages + ' 页缺真实插画，已跳过');
@@ -11236,12 +11267,12 @@ function genBedtimeVideo(){
     bt._genVideoRunning = false;
     var ok = bt.pages.reduce(function(n, p){ return n + (p.clips || []).filter(Boolean).length; }, 0);
     if(failed){
-      bt.videoStatus = '短视频生成完成（成功 ' + ok + '/' + total + '，' + failed + ' 段失败' + (skippedPages ? '，' + skippedPages + ' 页缺图跳过' : '') + '）— 可再次点击 ④ 仅重试失败片段';
+      bt.videoStatus = '短视频生成完成（成功 ' + ok + '/' + total + '，' + failed + ' 段失败' + (skippedPages ? '，' + skippedPages + ' 页缺图跳过' : '') + '）— 可再次点击 ⑤ 仅重试失败片段';
     } else {
       bt.videoStatus = '短视频生成完成（' + ok + '/' + total + ' 段 · 旁白配音 + 背景音乐' + (skippedPages ? '，' + skippedPages + ' 页缺图跳过' : '') + '）';
     }
     renderBedtime();
-    toast(failed ? ('短视频生成完成，' + failed + ' 段失败（再点 ④ 仅重试失败片段）') : '睡前故事短视频生成完成');
+    toast(failed ? ('短视频生成完成，' + failed + ' 段失败（再点 ⑤ 仅重试失败片段）') : '睡前故事短视频生成完成');
   });
 }
 function bedAllClips(){
@@ -11328,7 +11359,7 @@ function bedSplitShots(force){
     });
     bt.vshotSig = bedStorySig();
     var okN = bt.vshots.length, bad = arr.length - okN;
-    bt.videoStatus = '已拆分 ' + okN + ' 个镜头（每镜 5-12 秒，首帧取对应绘本页插画）— 点 ④ 开始逐镜生成'
+    bt.videoStatus = '已拆分 ' + okN + ' 个镜头（每镜 5-12 秒，首帧取对应绘本页插画）— 点 ⑤ 开始逐镜生成'
       + (bad ? '，' + bad + ' 条记录不完整已忽略' : '');
     renderBedtime(); toast('拆镜完成：' + okN + ' 个镜头');
     return true;
@@ -11437,10 +11468,11 @@ function resumeBedVshotPolls(){
     if(v.taskId && (v.vstat === '排队中' || v.vstat === '生成中') && !bedPollers[i]) pollBedVshot(i);
   });
 }
-/* ④ 生成短视频：故事变了/没拆过 → 先按完整故事拆镜，再逐镜生成 */
+/* ⑤ 生成短视频：故事变了/没拆过 → 先按完整故事拆镜，再逐镜生成 */
 function genBedtimeVideos(){
   var bt = state.bedtime;
   if(!bt.pages.length){ toast('请先生成故事'); return; }
+  if(!bedRequireCharRef()) return;                 /* v2.64：角色设定硬前置 */
   if(!hasAgnesKey()){
     toast('未配置 Agnes Key：可先用「播放绘本」在浏览器里预览');
     bedPlay(); return;
@@ -11458,11 +11490,12 @@ function genBedtimeVideos(){
 /* 逐镜串行生成：已成功跳过（续生成）；队列满/限流由 submitAgnesVideo 自动退避 */
 function runBedVshotBatch(){
   var bt = state.bedtime, myId = bt.id;
+  if(!bedRequireCharRef()) return;                 /* v2.64：兜底，防绕过 ⑤ 直接批量 */
   var plan = [], done0 = 0;
   bt.vshots.forEach(function(v, i){ if(v.vidURL){ done0++; return; } plan.push(i); });
   var total = done0 + plan.length;
   if(!plan.length){
-    bt.videoStatus = '短视频已全部生成（' + done0 + ' 镜）— 再次点击 ④ 不会重复生成；可点单镜「↻ 重做此镜」';
+    bt.videoStatus = '短视频已全部生成（' + done0 + ' 镜）— 再次点击 ⑤ 不会重复生成；可点单镜「↻ 重做此镜」';
     renderBedtime(); toast('短视频已全部生成，没有失败镜需要重试');
     return;
   }
@@ -11537,15 +11570,15 @@ function runBedVshotBatch(){
     var bad = bt.vshots.filter(function(v){ return v.vstat === '失败'; }).length;
     var leftN = Math.max(0, total - ok - bad);
     if(aborted){
-      bt.videoStatus = '短视频已因 API 速率限制暂停（成功 ' + ok + '/' + total + ' 镜，剩余 ' + leftN + ' 镜未尝试）— 免费账号有速率限额，请等 1-2 分钟再点 ④（只补未生成的镜），或升级 Token Plan';
-      toast('连续 ' + limitStreak + ' 镜因 API 速率限制失败，已暂停整批（剩余 ' + leftN + ' 镜未尝试）。请等 1-2 分钟再点 ④ 只补剩余镜（不会重复计费），或升级 Token Plan');
+      bt.videoStatus = '短视频已因 API 速率限制暂停（成功 ' + ok + '/' + total + ' 镜，剩余 ' + leftN + ' 镜未尝试）— 免费账号有速率限额，请等 1-2 分钟再点 ⑤（只补未生成的镜），或升级 Token Plan';
+      toast('连续 ' + limitStreak + ' 镜因 API 速率限制失败，已暂停整批（剩余 ' + leftN + ' 镜未尝试）。请等 1-2 分钟再点 ⑤ 只补剩余镜（不会重复计费），或升级 Token Plan');
     }
     else if(bad){
-      bt.videoStatus = '短视频生成完成（成功 ' + ok + '/' + total + ' 镜，' + bad + ' 镜失败）— 再点 ④ 只重试失败镜，或点单镜「↻ 重做此镜」';
+      bt.videoStatus = '短视频生成完成（成功 ' + ok + '/' + total + ' 镜，' + bad + ' 镜失败）— 再点 ⑤ 只重试失败镜，或点单镜「↻ 重做此镜」';
       var limited = bt.vshots.some(function(v){ return v.vstat === '失败' && isApiLimitErr(null, v.vidErr || ''); });
       toast(limited
-        ? ('短视频生成完成，' + bad + ' 镜因 API 速率限制失败。免费账号有速率限额——请等 1-2 分钟再点 ④（只补失败镜），或升级 Token Plan')
-        : ('短视频生成完成，' + bad + ' 镜失败（再点 ④ 只重试失败镜）'));
+        ? ('短视频生成完成，' + bad + ' 镜因 API 速率限制失败。免费账号有速率限额——请等 1-2 分钟再点 ⑤（只补失败镜），或升级 Token Plan')
+        : ('短视频生成完成，' + bad + ' 镜失败（再点 ⑤ 只重试失败镜）'));
     }
     else {
       bt.videoStatus = '短视频生成完成（' + ok + '/' + total + ' 镜 · 画外旁白 + 自然环境声 + 摇篮曲背景音乐）';
@@ -11560,6 +11593,7 @@ function regenBedVshot(i){
   var bt = state.bedtime, myId = bt.id;
   var v = bt.vshots[i];
   if(!v){ toast('镜头不存在'); return; }
+  if(!bedRequireCharRef()) return;                 /* v2.64：单镜重做同样要过门禁 */
   if(bt._genVidRunning || bt._splitting){ toast('短视频处理中，请稍候…'); return; }
   if(!hasAgnesKey()){ toast('需要 Agnes Key 才能生成短视频'); return; }
   if(guardBudget()) return;
@@ -11646,14 +11680,14 @@ function bedPlayMovie(){
   mv.onended();
 }
 
-/* -------- ⑤ 合成单音频：把各页旁白合并为一个音频文件，段间插入 0.3s 停顿 --------
+/* -------- ⑥ 合成单音频：把各页旁白合并为一个音频文件，段间插入 0.3s 停顿 --------
  * 复用底层能力：本地音频走 audLoad(bedAudKey(i)) 取 base64（按故事隔离，避免跨故事串档），远程音频走 fetchAudioBuf；
  * 解码后由 concatAudioBufs(bufs, 0.3) 拼接（自带 0.3s 静音段），再编码成 WAV 供播放/下载。 */
 function mergeBedtimeAudio(){
   var bt = state.bedtime, myId = bt.id;
   if(!bt.pages.length){ toast('请先生成故事'); return; }
   var total = bt.pages.filter(function(p){ return p.audURL || p.audB64; }).length;
-  if(!total){ toast('还没有可合成的旁白音频，请先 ③ 生成旁白'); return; }
+  if(!total){ toast('还没有可合成的旁白音频，请先 ④ 生成旁白'); return; }
   var ctx = audioCtx();
   if(ctx && ctx.state === 'suspended'){ try{ ctx.resume(); }catch(e){} }
   bt.status = '正在合成单音频（合并各页 + 段间 0.3s 停顿）…'; renderBedtime();
@@ -11727,10 +11761,10 @@ function exportBedtimeBook(){
   toast('导出绘本：逐页图片 + 故事文本');
 }
 
-/* ④b：把短视频片段按镜序拼接成单个 mp4（ffmpeg 拼接脚本）。新分镜优先，无则回落旧版按页切片 */
+/* ⑤b：把短视频片段按镜序拼接成单个 mp4（ffmpeg 拼接脚本）。新分镜优先，无则回落旧版按页切片 */
 function exportBedtimeMerge(){
   var clips = bedMovieList();
-  if(!clips.length){ toast('还没有生成的短视频片段（请先点 ④ 生成短视频）'); return; }
+  if(!clips.length){ toast('还没有生成的短视频片段（请先点 ⑤ 生成短视频）'); return; }
   var sh = [], bat = [];
   sh.push('#!/bin/bash');
   sh.push('# 睡前故事短视频拼接（Agnes V2.0 音画同步片段，已含同步语音）');
@@ -11789,16 +11823,18 @@ function buildBedtimeShell(){
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">'
     + '  <button id="bed-gen-story" class="bed-btn">① 生成故事</button>'
-    + '  <button id="bed-gen-img" class="bed-btn">② 生成绘本插画</button>'
+    + '  <button id="bed-gen-charref" class="bed-btn bed-btn-primary">② 生成角色设定（必做）</button>'
+    + '  <button id="bed-gen-img" class="bed-btn">③ 生成绘本插画</button>'
     + '  <button id="bed-regen-img-all" class="bed-btn">🎨 全部重画插画</button>'
-    + '  <button id="bed-gen-audio" class="bed-btn">③ 生成旁白音频</button>'
-    + '  <button id="bed-gen-video" class="bed-btn">④ 生成短视频</button>'
+    + '  <button id="bed-gen-audio" class="bed-btn">④ 生成旁白音频</button>'
+    + '  <button id="bed-gen-video" class="bed-btn">⑤ 生成短视频</button>'
     + '  <button id="bed-play" class="bed-btn">▶ 播放绘本</button>'
     + '  <button id="bed-dl-audio" class="bed-btn">⬇ 下载全部音频</button>'
-    + '  <button id="bed-merge-audio" class="bed-btn">⑤ 合成单音频</button>'
+    + '  <button id="bed-merge-audio" class="bed-btn">⑥ 合成单音频</button>'
     + '  <button id="bed-export" class="bed-btn">⬇ 导出绘本</button>'
-    + '  <button id="bed-merge" class="bed-btn">④b 合成单视频(ffmpeg)</button>'
+    + '  <button id="bed-merge" class="bed-btn">⑤b 合成单视频(ffmpeg)</button>'
     + '</div>'
+    + '<div id="bed-gate" class="bed-gate" role="status" aria-live="polite"></div>'
     + '<div id="bed-status" style="font-size:13px;color:var(--info);min-height:18px;margin-bottom:6px"></div>'
     + '<div id="bed-charref"></div>'
     + '<div id="bed-stage" style="display:none;margin:8px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
@@ -11834,12 +11870,17 @@ function buildBedtimeShell(){
   // 让 stage 的 audio 元素在播放时可见（用于真实音频播放）
   var stageAudio = $('bed-stage-audio'); if(stageAudio) stageAudio.style.display = 'block';
   $('bed-gen-story').onclick = genBedtimeStory;
+  /* v2.64：② 是流程里的显式一步；已完成时再点是「重画」，先确认避免误烧一次图片额度 */
+  $('bed-gen-charref').onclick = function(){
+    if(bedCharRefReady() && !confirm('已有角色设定图，要重画吗？已生成的绘本插画不会自动更新，可点「🎨 全部重画插画」按新设定重画。')) return;
+    genBedtimeCharRef();
+  };
   /* 注意：不能直接 = genBedtimeImages——onclick 会把事件对象当 forceAll 传进去（truthy→全部重画）。
-     ② 的语义是「续生成」：只补没图/上次失败的页 */
+     ③ 的语义是「续生成」：只补没图/上次失败的页 */
   $('bed-gen-img').onclick = function(){ genBedtimeImages(false); };
   $('bed-regen-img-all').onclick = function(){ genBedtimeImages(true); };
   $('bed-gen-audio').onclick = genBedtimeAudioAll;
-  /* v2.60：④ 改走新管线（完整故事拆镜 + 每镜 5-12s + 运镜/环境声）；
+  /* v2.60：⑤ 改走新管线（完整故事拆镜 + 每镜 5-12s + 运镜/环境声）；
      同样必须包一层——onclick 的事件对象会被当参数传进去 */
   $('bed-gen-video').onclick = function(){ genBedtimeVideos(); };
   $('bed-resplit').onclick = function(){
@@ -11887,7 +11928,23 @@ function buildBedtimeShell(){
     + '#bed-stage.bed-full #bed-stage-cap{font-size:22px!important;color:#fff!important;margin:16px 0!important;max-width:92vw!important;line-height:1.5!important;text-align:center!important}'
     + '#bed-stage.bed-full audio{width:80vw!important;max-width:560px!important;margin-top:6px!important}'
     + '#bed-stage.bed-full>div:last-child{position:fixed!important;bottom:20px!important;left:0!important;right:0!important;display:flex!important;gap:10px!important;justify-content:center!important}'
-    + '#bed-stage.bed-full .bed-btn{font-size:15px!important;padding:9px 16px!important}';
+    + '#bed-stage.bed-full .bed-btn{font-size:15px!important;padding:9px 16px!important}'
+    + '.bed-btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.55)}'
+    + '.bed-btn:disabled:hover{background:var(--main-soft)}'
+    + '.bed-btn-primary{background:var(--main);color:var(--btn-tx);border-color:var(--main);font-weight:600}'
+    + '.bed-btn-primary:hover{background:var(--main-hover)}'
+    + '.bed-btn-primary:disabled:hover{background:var(--main)}'
+    + '.bed-gate{display:none;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;padding:9px 12px;'
+    + 'border:1px solid var(--warn-line);border-radius:10px;background:var(--warn-soft);color:var(--warn-tx);'
+    + 'font-size:13px;line-height:1.5}'
+    + '.bed-gate b{color:var(--tx)}'
+    + '.bed-gate .bed-btn{flex:0 0 auto}'
+    + '.bed-gate-flash{animation:bedGateFlash 1.4s ease-out 1}'
+    + '@keyframes bedGateFlash{0%,100%{box-shadow:0 0 0 0 transparent}25%{box-shadow:0 0 0 4px var(--warn-line)}}'
+    + '.bed-chip{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:999px;font-size:11px;'
+    + 'font-weight:600;vertical-align:middle}'
+    + '.bed-chip-todo{background:var(--warn-soft);color:var(--warn-tx);border:1px solid var(--warn-line)}'
+    + '.bed-chip-ok{background:var(--ok-soft);color:var(--ok-tx);border:1px solid var(--ok-line)}';
     document.head.appendChild(st); box._styled = true;
   }
   populateBedInputs(state.bedtime || {});   /* 首次构建后把已加载故事的设置回填到表单 */
@@ -11903,24 +11960,54 @@ function renderBedtime(){
   // 角色设定图（v2.58：插画/视频人物一致性的锚）
   var cr = $('bed-charref');
   if(cr){
+    var charReady = bedCharRefReady();
+    var charChip = charReady
+      ? '<span class="bed-chip bed-chip-ok">✓ 已完成 · 可生成短视频</span>'
+      : '<span class="bed-chip bed-chip-todo">必做 · 短视频前置</span>';
     var thumb = bt.charRefURL
       ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:0 0 auto">'
       : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
     var desc = (bt.charDesc && String(bt.charDesc).trim())
       ? ('主角设定：' + String(bt.charDesc))
-      : '点「② 生成绘本插画」会先自动生成一张主角设定图，之后每一页都以它为参考，人物形象全程统一。';
+      : '点「② 生成角色设定」先锁定主角外观，之后每一页插画与每一镜视频都以它为准。';
     cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
       + thumb
-      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:var(--info)">🎯 角色设定图（人物一致性的关键）</div>'
+      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:var(--info)">🎯 角色设定（② 必做 · 人物一致性的锚）' + charChip + '</div>'
       + '<div style="font-size:12px;color:var(--tx2);line-height:1.5">' + desc
-      + (bt.charRefErr ? ' <span style="color:var(--err-tx)">上次失败：' + bt.charRefErr + '</span>' : '')
+      + (bt.charRefErr ? ' <span style="color:var(--err-tx)">上次失败：' + bt.charRefErr + '，请重试「② 生成角色设定」</span>' : '')
       + '</div></div>'
-      + '<button id="bed-regen-charref" class="bed-btn">' + (bt.charRefURL ? '↻ 重画角色设定' : '🎨 生成角色设定') + '</button>'
+      + (charReady ? '<button id="bed-regen-charref" class="bed-btn">↻ 重画角色设定</button>' : '')
       + '</div>';
     var rb = $('bed-regen-charref'); if(rb) rb.onclick = function(){
-      if(bt.charRefURL && !confirm('重画角色设定图？已生成的绘本插画不会自动更新，可点「🎨 全部重画插画」或单页「↻ 重画插画」按新设定重画。')) return;
+      if(!confirm('重画角色设定图？已生成的绘本插画不会自动更新，可点「🎨 全部重画插画」或单页「↻ 重画插画」按新设定重画。')) return;
       genBedtimeCharRef();
     };
+  }
+  /* v2.64：门禁提示条 —— 把「为什么 ⑤ 不能点」说清楚，并给一键补齐入口。
+     不自动补生成：那会在用户没预期时烧一次图片额度，且设定图失败时会静默退化成纯文字锚点。 */
+  var gate = $('bed-gate');
+  if(gate){
+    var gateReady = bedCharRefReady();
+    gate.style.display = gateReady ? 'none' : 'flex';
+    if(!gateReady){
+      gate.innerHTML = '<span aria-hidden="true">🔒</span>'
+        + '<span style="flex:1 1 320px">生成短视频前必须先完成 <b>② 生成角色设定</b>：'
+        + '它锁定主角外观，绘本插画与每一镜视频都以它为准，人物形象才不会逐镜漂移。</span>'
+        + '<button id="bed-gate-gen" class="bed-btn bed-btn-primary">'
+        + (bt._charRefRunning ? '设定图生成中…' : '🎨 立即生成角色设定') + '</button>';
+      var gb = $('bed-gate-gen');
+      if(gb){ gb.disabled = !!bt._charRefRunning; gb.onclick = function(){ genBedtimeCharRef(); }; }
+    } else gate.innerHTML = '';
+  }
+  var gcr = $('bed-gen-charref');
+  if(gcr){
+    var crOk = bedCharRefReady();
+    gcr.textContent = crOk ? '✓ ② 角色设定已完成' : '② 生成角色设定（必做）';
+    gcr.className = 'bed-btn' + (crOk ? '' : ' bed-btn-primary');
+    gcr.disabled = !!bt._charRefRunning;
+    gcr.title = crOk
+      ? '角色设定图已生成；点击可重画（已生成的插画不会自动更新）'
+      : '生成主角设定图 —— 生成短视频的前置条件';
   }
   // v2.60：新短视频分镜区（完整故事拆镜 + 每镜 5-12s + 运镜/环境声 + 画外旁白）
   var vss = $('bed-vshot-status');
@@ -11928,14 +12015,22 @@ function renderBedtime(){
     var okN = bt.vshots.filter(function(v){ return v.vidURL; }).length;
     var badN = bt.vshots.filter(function(v){ return v.vstat === '失败'; }).length;
     var runN = bt.vshots.filter(function(v){ return v.vstat === '排队中' || v.vstat === '生成中'; }).length;
-    vss.textContent = (bt.videoStatus ? bt.videoStatus : '')
-      + (bt.vshots.length ? ('　分镜 ' + okN + '/' + bt.vshots.length + ' 镜已完成' + (badN ? '，' + badN + ' 镜失败' : '') + (runN ? '，' + runN + ' 镜在途' : '')) : '（尚未拆镜：点「④ 生成短视频」会自动按完整故事拆镜）');
+    vss.textContent = (bedCharRefReady() ? '' : '🔒 需先完成「② 生成角色设定」才能生成短视频　')
+      + (bt.videoStatus ? bt.videoStatus : '')
+      + (bt.vshots.length
+          ? ('　分镜 ' + okN + '/' + bt.vshots.length + ' 镜已完成' + (badN ? '，' + badN + ' 镜失败' : '') + (runN ? '，' + runN + ' 镜在途' : ''))
+          : (bedCharRefReady()
+              ? '（尚未拆镜：点「⑤ 生成短视频」会自动按完整故事拆镜）'
+              : '（尚未拆镜 · 待完成 ②）'));
   }
   var vsc = $('bed-vshots');
   if(vsc && !bt._moviePlaying){
     vsc.innerHTML = '';
     if(!bt.vshots.length){
-      vsc.innerHTML = '<div style="font-size:12px;color:var(--tx2);padding:8px">尚未拆镜。点「④ 生成短视频」：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
+      vsc.innerHTML = '<div style="font-size:12px;color:var(--tx2);padding:8px">'
+        + (bedCharRefReady() ? '尚未拆镜。点「⑤ 生成短视频」'
+                             : '尚未拆镜。完成 ② 后，点「⑤ 生成短视频」')
+        + '：先按完整睡前故事自动拆分镜头（每镜 5-12 秒），再逐镜生成短视频。</div>';
     }
     bt.vshots.forEach(function(v, i){
       var pg = bt.pages[v.pageIdx];
@@ -11976,7 +12071,11 @@ function renderBedtime(){
       vsc.appendChild(card);
     });
   }
-  var gv = $('bed-gen-video'); if(gv) gv.disabled = !!(bt._genVidRunning || bt._splitting);
+  var gv = $('bed-gen-video');
+  if(gv){
+    gv.disabled = !!(bt._genVidRunning || bt._splitting || !bedCharRefReady());
+    gv.title = bedCharRefReady() ? '' : '请先完成「② 生成角色设定」（生成短视频的前置条件）';
+  }
   var rs = $('bed-resplit'); if(rs) rs.disabled = !!(bt._genVidRunning || bt._splitting);
   /* 拆镜参数框跟随当前故事（用户正在输入的框不抢值，避免打字被重置） */
   var vni = $('bed-vshot-n'), vsi = $('bed-vshot-sec');
@@ -11992,8 +12091,8 @@ function renderBedtime(){
     if(planned){
       var h = '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0">'
         + '<button id="bed-movie-play" class="bed-btn">▶ 连播全部片段</button>'
-        + '<span style="font-size:12px;color:var(--tx2)">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与③单独下载的 TTS 音色不同）'
-        + (failed ? ' · <span style="color:var(--err-tx)">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ④ 走新流程）</span>' : '') + '</span></div>';
+        + '<span style="font-size:12px;color:var(--tx2)">共 ' + all.length + '/' + planned + ' 段（旧版按页切片 · 旁白配音 + 轻柔背景音乐；与④单独下载的 TTS 音色不同）'
+        + (failed ? ' · <span style="color:var(--err-tx)">' + failed + ' 段失败/缺失（旧版数据；新短视频请用上方分镜区，点 ⑤ 走新流程）</span>' : '') + '</span></div>';
       bt.pages.forEach(function(p, pi){
         if(!Array.isArray(p.clips)) return;
         p.clips.forEach(function(u, si){
@@ -12009,7 +12108,7 @@ function renderBedtime(){
       var mp = $('bed-movie-play'); if(mp) mp.onclick = bedPlayMovie;
     } else { vc.innerHTML = ''; }
   }
-  // 合成单音频（⑤）
+  // 合成单音频（⑥）
   var mg = $('bed-merged');
   if(mg){
     if(bt.mergedAudioURL){
