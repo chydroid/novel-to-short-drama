@@ -806,7 +806,7 @@ function genOneClip(p, seg){
   var sec = Math.min(12, Math.max(4, Math.round(seg.length / 4) || 5));
   var body = {
     model:(cfg.vidModel || 'agnes-video-2.5-flash'), prompt:prompt, mode:'keyframe', first_frame:p.imgURL,
-    seconds:String(sec), size:'720P', aspect_ratio:(state.bedtime.ratio || '3:4'), n:1
+    seconds:String(sec), size:'720P', n:1
   };
   /* 队列满 / 限流是瞬时错误，submitAgnesVideo 会自动退避重试；重试期间回写状态让用户知道在等待而非卡死 */
   return submitAgnesVideo(body, {
@@ -1025,13 +1025,14 @@ function bedVideoBody(vs){
     prompt: bedVideoPrompt(vs),
     seconds: String(bedVShotClampSec(num(vs.seconds) || 6)),
     size:'720P',
-    aspect_ratio:(bt.ratio || '3:4'),
     n:1
   };
   var pg = bt.pages[vs.pageIdx];
   var img = (pg && bedIsRealImg(pg.imgURL)) ? pg.imgURL : '';
+  /* keyframe 模式禁止设 aspect_ratio（输出宽高比跟随输入图片）——仅文生视频(text)才带 */
   body.mode = img ? 'keyframe' : 'text';
   if(img) body.first_frame = img;
+  else body.aspect_ratio = (bt.ratio || '3:4');
   return body;
 }
 function stopBedVshotPoll(i){ if(bedPollers[i]){ clearInterval(bedPollers[i]); delete bedPollers[i]; } }

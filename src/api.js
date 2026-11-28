@@ -994,10 +994,10 @@ function buildVideoBody(s){
     mode: hasImg ? 'keyframe' : 'text',
     seconds: String(sec),
     size: '720P',
-    aspect_ratio: cfg.vidRatio,
     n: 1
   };
   if(hasImg) vbody.first_frame = imgUrl;
+  else vbody.aspect_ratio = cfg.vidRatio;   /* keyframe 模式禁止设 aspect_ratio（输出宽高比跟随输入图片） */
   return vbody;
 }
 function pickVideoUrl(j){
