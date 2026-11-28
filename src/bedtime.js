@@ -20,12 +20,79 @@ function newBedStoryObj(theme){
     id: 's_' + Date.now() + '_' + Math.floor(Math.random() * 1e6),
     theme: theme || '', title:'', pages:[], age:'5-8 岁', artStyle:'童话水彩绘本',
     voice:'', style:'温柔', ratio:'3:4', pagesN:6,
-    charDesc:'', charRefURL:'', charRefErr:'',   /* v2.58：主角固定外观设定 + 角色设定图（插画一致性的锚） */
+    charDesc:'', charRefURL:'', charRefErr:'',   /* v2.58 旧单角色字段（仅作 chars[0] 镜像，兼容旧数据） */
+    chars:[ newBedChar('主角') ],                /* v2.65：多主角——最多 4 个，默认 1 个（权威数据） */
     /* v2.60：独立短视频分镜（参考小说转短剧管线：完整故事拆镜 + 每镜 5-12s + 运镜/环境声） */
     vshots:[], vshotSig:'', vidSec:6, vshotsN:0,
     status:'idle', videoURL:'', videoStatus:'', videoTaskId:'', videoErr:'',
     _cur:0, _playing:false, _moviePlaying:false, demo:false, mergedAudioURL:'', mergedCount:0
   };
+}
+
+/* -------- v2.65：多主角（最多 4 个，默认 1 个） -------- */
+function newBedChar(name){
+  return { id:'c_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e6).toString(36),
+           name:name || '主角', desc:'', refURL:'', refErr:'' };
+}
+/* 取故事的有效角色列表（1-4 个）：chars 权威；旧数据只有 charDesc/charRefURL 时迁移为 chars[0] */
+function bedChars(bt){
+  bt = bt || state.bedtime || {};
+  var arr = Array.isArray(bt.chars) ? bt.chars.filter(function(c){ return c && typeof c === 'object'; }) : [];
+  if(!arr.length){
+    var c0 = newBedChar('主角');
+    c0.desc = String(bt.charDesc || '').trim();
+    c0.refURL = String(bt.charRefURL || '').trim();
+    arr = [c0];
+  } else if(arr[0] && !arr[0].desc && !arr[0].refURL){
+    /* 兼容：chars[0] 仍是空壳、但旧字段有值（只写旧字段的旧代码/旧数据）→ 用旧字段补齐 */
+    if(bt.charDesc) arr[0].desc = String(bt.charDesc).trim();
+    if(bt.charRefURL) arr[0].refURL = String(bt.charRefURL).trim();
+  }
+  arr = arr.slice(0, 4);
+  if(!arr.length) arr = [newBedChar('主角')];
+  bt.chars = arr;   /* 统一写回：空数组/缺失时后续改元素属性才落到故事对象上；顺带截断到 4 个 */
+  return arr;
+}
+/* 加载/迁移：规范化 chars 并截断到 4 个；无 chars 时用旧单角色字段迁移 */
+function normalizeBedChars(o){
+  var arr = (o && Array.isArray(o.chars)) ? o.chars.slice(0, 4).map(function(c, i){
+    return { id:(c && c.id) || ('c_' + i), name:(c && c.name) || ('主角' + (i + 1)),
+             desc:(c && c.desc) || '', refURL:(c && c.refURL) || '', refErr:'' };
+  }) : [];
+  if(!arr.length){
+    var c0 = newBedChar('主角');
+    c0.desc = String((o && o.charDesc) || '').trim();
+    c0.refURL = String((o && o.charRefURL) || '').trim();
+    arr = [c0];
+  }
+  return arr;
+}
+function bedCharsRefs(bt){
+  var cs = bedChars(bt), out = [];
+  for(var i=0;i<cs.length;i++){ if(cs[i].refURL && String(cs[i].refURL).trim()) out.push(String(cs[i].refURL).trim()); }
+  return out;
+}
+function bedCharName(c, i){
+  var n = c && String(c.name || '').trim();
+  return n || ('主角' + ((num(i) || 0) + 1));
+}
+function addBedChar(){
+  var bt = state.bedtime; if(!bt) return;
+  var cs = bedChars(bt);
+  if(cs.length >= 4){ toast('最多 4 个主角'); return; }
+  cs.push(newBedChar('主角' + (cs.length + 1)));
+  bt.chars = cs; saveStoryData(bt); renderBedtime();
+  toast('已添加主角（' + cs.length + '/4）');
+}
+function delBedChar(i){
+  var bt = state.bedtime; if(!bt) return;
+  var cs = bedChars(bt);
+  if(cs.length <= 1){ toast('至少保留 1 个主角'); return; }
+  cs.splice(i, 1);
+  bt.chars = cs;
+  bt.charDesc = cs[0].desc || ''; bt.charRefURL = cs[0].refURL || '';
+  saveStoryData(bt); renderBedtime();
+  toast('已删除该主角');
 }
 /* v2.63：睡前故事归属到具体「睡前故事项目」（父子关系：顶部剧目＝项目，编辑故事＝项目内的故事）。
  * 列表/正文/音频全部按 pid 命名空间隔离（与 shots/assets 一致）；切换剧目即切换故事集，不再有全局 bedtime 列表与剧目脱钩。 */
@@ -133,8 +200,9 @@ function loadBedtimeStory(id, initial){
   o.vidSec = bedVShotClampSec(num(o.vidSec) || 6);
   o.vshotsN = Math.max(0, num(o.vshotsN) || 0);
   o._genVidRunning = false; o._splitting = false;
-  /* v2.58：角色一致性字段（charRefURL 是远程 URL，可持久化；刷新后继续作为每页插画的参考图） */
-  o.charDesc = o.charDesc || ''; o.charRefURL = o.charRefURL || ''; o.charRefErr = '';
+  /* v2.65：多主角恢复——chars 权威；旧数据（只有 charDesc/charRefURL）自动迁移为 chars[0] */
+  o.chars = normalizeBedChars(o);
+  o.charDesc = o.chars[0].desc || ''; o.charRefURL = o.chars[0].refURL || ''; o.charRefErr = '';
   state.bedtime = o;
   if(!initial) populateBedInputs(o);
   bedtimeReady = true;
@@ -148,7 +216,9 @@ function saveStoryData(bt){
     id: bt.id, theme: bt.theme || '', title: bt.title || '',
     pagesN: bt.pagesN || 6, artStyle: bt.artStyle || '童话水彩绘本', voice: bt.voice || '',
     style: bt.style || '温柔', ratio: bt.ratio || '3:4', age: bt.age || '5-8 岁', status: bt.status || '',
-    charDesc: bt.charDesc || '', charRefURL: bt.charRefURL || '',
+    charDesc: (bt.chars && bt.chars[0] ? bt.chars[0].desc : bt.charDesc) || '',
+    charRefURL: (bt.chars && bt.chars[0] ? bt.chars[0].refURL : bt.charRefURL) || '',
+    chars: (bt.chars || []).slice(0,4).map(function(c){ return { id:c.id||'', name:c.name||'', desc:c.desc||'', refURL:c.refURL||'' }; }),
     /* v2.60：短视频分镜（taskId/vstat 也落盘——刷新后据此恢复在途轮询，不重复提交） */
     vshotSig: bt.vshotSig || '', vidSec: bedVShotClampSec(num(bt.vidSec) || 6), vshotsN: Math.max(0, num(bt.vshotsN) || 0),
     vshots: (bt.vshots || []).map(function(v){
@@ -374,9 +444,11 @@ function genBedtimeStory(){
 function applyStory(obj, target){
   var bt = target || state.bedtime;
   bt.title = obj.title || bt.theme || '睡前故事';
-  /* v2.58：主角外观设定整本统一；故事内容变了旧设定图作废（避免新故事顶着上一版的脸） */
-  if(obj.character && String(obj.character).trim()) bt.charDesc = String(obj.character).trim();
-  bt.charRefURL = ''; bt.charRefErr = '';
+  /* v2.65：故事重新生成 → 角色重置为「LLM 产出的 1 个主角」（旧多角色设定作废，避免新故事顶着上一版的脸） */
+  var c0 = newBedChar('主角');
+  if(obj.character && String(obj.character).trim()) c0.desc = String(obj.character).trim();
+  bt.chars = [c0];
+  bt.charDesc = c0.desc; bt.charRefURL = ''; bt.charRefErr = '';
   bt.pages = (obj.pages || []).map(function(p){
     return { text:String(p.text || ''), imgPrompt:String(p.imgPrompt || p.text || ''), imgURL:'', audURL:'', audB64:'', audMime:'', audRemote:false, imgErr:'', audErr:'' };
   });
@@ -404,7 +476,10 @@ function applyStory(obj, target){
  * 注意只认「设定图」：文字锚点 charDesc 是 ① 生成故事时顺带产出的，不构成一次显式生成动作。 */
 function bedCharRefReady(){
   var bt = state.bedtime;
-  return !!(bt && bt.charRefURL && String(bt.charRefURL).trim());
+  /* v2.65：多主角——至少一个角色有设定图即可出片（默认 1 角色时与旧逻辑等价） */
+  var cs = bt ? bedChars(bt) : [];
+  for(var i=0;i<cs.length;i++){ if(cs[i].refURL && String(cs[i].refURL).trim()) return true; }
+  return false;
 }
 function bedRequireCharRef(){
   if(bedCharRefReady()) return true;
@@ -427,59 +502,90 @@ function bedRequireCharRef(){
 }
 function bedCharDesc(){
   var bt = state.bedtime || {};
-  if(bt.charDesc && String(bt.charDesc).trim()) return String(bt.charDesc).trim();
+  var cs = bedChars(bt), parts = [];
+  for(var i=0;i<cs.length;i++){
+    var d = String(cs[i].desc || '').trim();
+    if(d) parts.push(cs.length > 1 ? (bedCharName(cs[i], i) + '：' + d) : d);
+  }
+  if(parts.length) return parts.join('；');
   var th = (bt.theme || '').trim();
   return th ? ('本故事的主角（' + th + '）的可爱卡通形象') : '本故事的可爱主角';
 }
 /* 每页插画提示词：角色锁（参考图 + 文字锚点）+ 本页场景动作 + 统一画风 */
 function bedImgPrompt(p){
   var bt = state.bedtime || {};
-  var parts = [];
-  if(bt.charRefURL){
-    parts.push('画面主角必须与参考图是同一个角色：保持完全相同的物种、年龄、发型发色、五官、服装款式与配色，'
+  var cs = bedChars(bt), parts = [];
+  var hasRef = false, hasDesc = false;
+  for(var i=0;i<cs.length;i++){
+    if(cs[i].refURL && String(cs[i].refURL).trim()) hasRef = true;
+    if(String(cs[i].desc || '').trim()) hasDesc = true;
+  }
+  if(hasRef){
+    parts.push('画面中出现的角色必须与参考图是同一个角色：保持完全相同的物种、年龄、发型发色、五官、服装款式与配色，'
       + '不要重新设计角色外观、不要更换衣服、不要改变体型；');
   }
-  if(bt.charDesc && String(bt.charDesc).trim()) parts.push('主角外观设定（所有页统一）：' + bedCharDesc() + '。');
+  if(hasDesc) parts.push('角色外观设定（所有页统一）：' + bedCharDesc() + '。');
   parts.push('场景与动作：' + (p.imgPrompt || p.text || '') + '。');
   parts.push('画风（整本绘本统一）：' + (bt.artStyle || '童话水彩绘本') + '，氛围：' + (bt.style || '温柔')
     + '，儿童绘本插画，画面柔和温暖，不要出现任何文字。');
   return parts.join('');
 }
 /* 生成「角色设定图」：全书一致性的锚。失败时 resolve(false) 让后续插画退化为纯文字锚点，不中断流程 */
-function genBedtimeCharRef(){
+/* 生成「角色设定图」：全书一致性的锚。无 idx＝补齐所有缺失（串行）；传 idx＝只重画该角色。
+ * 单个失败不中断后续；插画会退化为纯文字锚点。 */
+function genBedtimeCharRef(idx){
   var bt = state.bedtime, myId = bt.id;
   if(!bt.pages.length){ toast('请先生成故事'); return Promise.resolve(false); }
   if(!hasAgnesKey()){ toast('需要 Agnes Key 才能生成角色设定图（决定所有插画的人物一致性）'); return Promise.resolve(false); }
   if(guardBudget()) return Promise.resolve(false);
   if(bt._charRefRunning){ toast('角色设定图生成中，请稍候…'); return Promise.resolve(false); }
+  var cs = bedChars(bt), list = [];
+  if(typeof idx === 'number'){ if(cs[idx]) list = [idx]; }
+  else { for(var i=0;i<cs.length;i++){ if(!cs[i].refURL || cs[i].refErr) list.push(i); } }
+  if(!list.length){ toast('所有主角设定图都已完成'); return Promise.resolve(false); }
   bt._charRefRunning = true;
-  bt.status = '角色设定图生成中（人物一致性的关键）…'; bt.charRefErr = ''; renderBedtime();
-  return apiPostAgnes(cfg.agnesBase + '/images/generations', {
-    model:(cfg.imgModel || 'agnes-image-2.5-flash'),
-    prompt:'儿童绘本角色设定图（character reference sheet）：' + bedCharDesc() + '。'
-      + '主角全身正面立绘，完整清晰展示发型、服装与配色，表情温柔安定，'
-      + (bt.artStyle || '童话水彩绘本') + '风格，纯色柔和渐变背景，画面中不要出现任何文字。',
-    size:cfg.imgSize || '1024x1024',
-    ratio:bt.ratio || '3:4',
-    extra_body:{ response_format:'url' }
-  }).then(function(r){
-    var j = parseJsonSafe(r.text);
-    var url = j && j.data && j.data[0] && (j.data[0].url || (j.data[0].b64_json ? 'data:image/png;base64,' + j.data[0].b64_json : ''));
-    if(r.status >= 400 || !url){ var m = (j && (j.detail || j.message || j.error)) ? JSON.stringify(j.detail || j.message || j.error) : (r.text || '').slice(0,180); throw new Error('HTTP ' + r.status + ' ' + m); }
-    if(state.bedtimeId !== myId) return false;
-    bt.charRefURL = url; bt.charRefErr = '';
-    bt.status = '角色设定图完成（后续插画都以它为参考，人物全程一致）';
-    renderBedtime(); toast('角色设定图完成——每一页插画都会参考它，人物形象统一');
-    return true;
-  }).catch(function(e){
-    console.error(e);
-    if(state.bedtimeId === myId){
-      bt.charRefErr = guessCorsMsg(e);
-      bt.status = '角色设定图失败（' + bt.charRefErr + '），插画将仅用文字锚点';
-      renderBedtime(); toast('角色设定图失败：' + bt.charRefErr + '（插画仍会按文字设定生成）');
+  var pos = 0;
+  function next(){
+    if(state.bedtimeId !== myId){ bt._charRefRunning = false; return Promise.resolve(false); }
+    if(pos >= list.length){
+      bt._charRefRunning = false;
+      bt.status = '角色设定图完成（后续插画都以它们为参考，人物全程一致）';
+      renderBedtime(); return Promise.resolve(true);
     }
-    return false;
-  }).then(function(ok){ bt._charRefRunning = false; return ok; });
+    var ci = list[pos++], ch = bedChars(bt)[ci];
+    if(!ch) return next();
+    ch.refErr = '';
+    bt.status = '角色设定图生成中（' + bedCharName(ch, ci) + '，' + pos + '/' + list.length + '）…';
+    renderBedtime();
+    return apiPostAgnes(cfg.agnesBase + '/images/generations', {
+      model:(cfg.imgModel || 'agnes-image-2.5-flash'),
+      prompt:'儿童绘本角色设定图（character reference sheet）：' + (String(ch.desc || '').trim() || ('可爱卡通主角' + (ci + 1))) + '。'
+        + '主角全身正面立绘，完整清晰展示发型、服装与配色，表情温柔安定，'
+        + (bt.artStyle || '童话水彩绘本') + '风格，纯色柔和渐变背景，画面中不要出现任何文字。',
+      size:cfg.imgSize || '1024x1024',
+      ratio:bt.ratio || '3:4',
+      extra_body:{ response_format:'url' }
+    }).then(function(r){
+      var j = parseJsonSafe(r.text);
+      var url = j && j.data && j.data[0] && (j.data[0].url || (j.data[0].b64_json ? 'data:image/png;base64,' + j.data[0].b64_json : ''));
+      if(r.status >= 400 || !url){ var m = (j && (j.detail || j.message || j.error)) ? JSON.stringify(j.detail || j.message || j.error) : (r.text || '').slice(0,180); throw new Error('HTTP ' + r.status + ' ' + m); }
+      if(state.bedtimeId !== myId) return false;
+      ch.refURL = url; ch.refErr = '';
+      /* 同步旧字段镜像（chars[0]），兼容旧代码/旧数据的读取路径 */
+      var c0m = bedChars(bt)[0]; bt.charDesc = c0m.desc || ''; bt.charRefURL = c0m.refURL || '';
+      saveStoryData(bt); renderBedtime();
+      return true;
+    }).catch(function(e){
+      console.error(e);
+      if(state.bedtimeId === myId){
+        ch.refErr = guessCorsMsg(e);
+        bt.status = bedCharName(ch, ci) + ' 设定图失败（' + ch.refErr + '），插画将仅用文字锚点';
+        renderBedtime(); toast(bedCharName(ch, ci) + ' 设定图失败：' + ch.refErr + '（插画仍会按文字设定生成）');
+      }
+      return false;
+    }).then(function(){ return next(); });
+  }
+  return next();
 }
 function genBedtimeImage(p, idx){
   var bt = state.bedtime;
@@ -490,8 +596,9 @@ function genBedtimeImage(p, idx){
     ratio:bt.ratio || '3:4',
     extra_body:{ response_format:'url' }
   };
-  /* 角色设定图作为参考图传入（主流程副图同款机制）：模型有图可依，人物才不漂移 */
-  if(bt.charRefURL) body.extra_body.image = [bt.charRefURL];
+  /* v2.65：多主角——把所有已生成设定图的角色作为多张参考图传入（主流程副图同款机制） */
+  var refs = bedCharsRefs(bt);
+  if(refs.length) body.extra_body.image = refs;
   /* v2.62：插画提交补齐限流韧性——与 submitAgnesVideo 共用 isApiLimitErr/agnesErrMsg/
    * retryAfterMs 同一套词表与退避策略（v2.61 只修了视频，插画链路仍是单发一次：
    * 撞上限流整页直接失败，批量时每一页都去撞一次窗口，「个别插画不成功」就是这么来的）。
@@ -648,7 +755,7 @@ function genBedtimeImages(forceAll){
   };
   /* 先确保有角色设定图：没有就先生成（1 张图的成本换全书人物一致，非常值）；
      生成失败也继续（退化为纯文字锚点，不阻断插画流程）；正在生成中则等它，避免这批插画丢了参考图 */
-  if(!bt.charRefURL){
+  if(!bedCharRefReady()){
     if(bt._charRefRunning){ bt._genImgRunning = false; toast('角色设定图生成中，请稍候…（它决定所有插画的人物一致性）'); return; }
     genBedtimeCharRef().then(kick); return;
   }
@@ -686,7 +793,7 @@ function regenBedtimeImage(i){
       });
     });
   };
-  if(!bt.charRefURL){
+  if(!bedCharRefReady()){
     if(bt._charRefRunning){ bt._genImgRunning = false; toast('角色设定图生成中，请稍候…（它决定所有插画的人物一致性）'); return; }
     genBedtimeCharRef().then(kick); return;
   }
@@ -799,8 +906,8 @@ function genOneClip(p, seg){
     + '请生成温柔舒缓的画外旁白配音来朗读它（音色：' + voice + '），'
     + '并配以轻柔舒缓的摇篮曲背景音乐，营造安静助眠的氛围。';
   /* v2.58：主角外观锚点——视频以本页插画为首帧，角色形象已由设定图锁定，这里再用文字锁一道 */
-  var cd = (state.bedtime.charDesc && String(state.bedtime.charDesc).trim()) ? String(state.bedtime.charDesc).trim() : '';
-  if(cd) prompt += '主角外观必须与首帧插画严格一致，不要改变：' + cd + '。';
+  var cd = bedCharDesc();
+  if(cd) prompt += '角色外观必须与首帧插画严格一致，不要改变：' + cd + '。';
   /* 对齐官方 agnes-video-2.5-flash（OpenAI-Videos 兼容）：mode 必填；插画作首帧走 keyframe；
      秒数取 4–12，Flash 固定 720P。禁用不存在的 width/height/num_frames/frame_rate/extra_body。 */
   var sec = Math.min(12, Math.max(4, Math.round(seg.length / 4) || 5));
@@ -930,7 +1037,7 @@ function bedStorySig(){
 /* 拆镜 system prompt：结构化 JSON 分镜（运镜/环境声/旁白/页码/时长受控） */
 function bedSplitSys(n, sec){
   var bt = state.bedtime;
-  var cd = (bt.charDesc && String(bt.charDesc).trim()) ? String(bt.charDesc).trim() : '';
+  var cd = bedCharDesc();
   var cams = ['固定', '缓推', '拉远', '横摇', '横移', '跟拍', '升降', '环绕', '手持'];
   return '你是一位专业的儿童睡前故事短视频导演。请把用户给的完整睡前故事拆成 ' + n + ' 个镜头，每镜约 ' + sec + ' 秒（按叙事节奏每镜可在 5-12 秒之间增减）。'
     + '【一致性——最重要】主角外观设定：' + (cd || '可爱卡通主角') + '。所有镜头必须是同一个主角，物种、发型发色、五官、服装款式与配色完全一致，禁止重新设计外观。'
@@ -1005,8 +1112,8 @@ function bedVideoPrompt(vs){
   var p = '儿童睡前故事绘本动画片段，' + art + '风格，' + mood + '氛围。';
   if(camEn) p += '电影级运镜：' + camEn + '。';
   p += '画面：' + (vs.prompt || vs.scene || '安静的睡前场景') + '。';
-  var cd = (bt.charDesc && String(bt.charDesc).trim()) ? String(bt.charDesc).trim() : '';
-  if(cd) p += '主角外观必须与首帧插画严格一致，不要改变：' + cd + '。';
+  var cd = bedCharDesc();
+  if(cd) p += '角色外观必须与首帧插画严格一致，不要改变：' + cd + '。';
   if(vs.amb) p += '自然环境声：' + vs.amb + '。';
   if(vs.narration){
     p += '重要：以下是第三人称画外旁白，画面中的角色不要开口说话、不要出现说话口型；'
@@ -1494,11 +1601,8 @@ function buildBedtimeShell(){
   // 让 stage 的 audio 元素在播放时可见（用于真实音频播放）
   var stageAudio = $('bed-stage-audio'); if(stageAudio) stageAudio.style.display = 'block';
   $('bed-gen-story').onclick = genBedtimeStory;
-  /* v2.64：② 是流程里的显式一步；已完成时再点是「重画」，先确认避免误烧一次图片额度 */
-  $('bed-gen-charref').onclick = function(){
-    if(bedCharRefReady() && !confirm('已有角色设定图，要重画吗？已生成的绘本插画不会自动更新，可点「🎨 全部重画插画」按新设定重画。')) return;
-    genBedtimeCharRef();
-  };
+  /* v2.65：总按钮＝补齐所有缺失的设定图；单个角色的「↻ 重画」在角色卡片内触发并单独确认 */
+  $('bed-gen-charref').onclick = function(){ genBedtimeCharRef(); };
   /* 注意：不能直接 = genBedtimeImages——onclick 会把事件对象当 forceAll 传进去（truthy→全部重画）。
      ③ 的语义是「续生成」：只补没图/上次失败的页 */
   $('bed-gen-img').onclick = function(){ genBedtimeImages(false); };
@@ -1581,31 +1685,64 @@ function renderBedtime(){
   syncBedStorySelect();                         /* 把故事下拉同步到当前编辑项 */
   // 状态
   var st = $('bed-status'); if(st) st.textContent = (bt.title ? '《' + bt.title + '》 ' : '') + (bt.status || '');
-  // 角色设定图（v2.58：插画/视频人物一致性的锚）
+  // 角色设定（v2.65：多主角，1-4 个，默认 1 个）
   var cr = $('bed-charref');
   if(cr){
-    var charReady = bedCharRefReady();
-    var charChip = charReady
-      ? '<span class="bed-chip bed-chip-ok">✓ 已完成 · 可生成短视频</span>'
+    var cs = bedChars(bt), readyN = 0;
+    for(var ci0=0;ci0<cs.length;ci0++){ if(cs[ci0].refURL) readyN++; }
+    var charChip = readyN > 0
+      ? '<span class="bed-chip bed-chip-ok">✓ ' + readyN + '/' + cs.length + ' 已设定 · 可生成短视频</span>'
       : '<span class="bed-chip bed-chip-todo">必做 · 短视频前置</span>';
-    var thumb = bt.charRefURL
-      ? '<img src="' + bt.charRefURL + '" alt="角色设定图" style="width:72px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:0 0 auto">'
-      : '<div style="width:72px;height:72px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
-    var desc = (bt.charDesc && String(bt.charDesc).trim())
-      ? ('主角设定：' + String(bt.charDesc))
-      : '点「② 生成角色设定」先锁定主角外观，之后每一页插画与每一镜视频都以它为准。';
-    cr.innerHTML = '<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
-      + thumb
-      + '<div style="flex:1 1 220px;min-width:200px"><div style="font-size:13px;color:var(--info)">🎯 角色设定（② 必做 · 人物一致性的锚）' + charChip + '</div>'
-      + '<div style="font-size:12px;color:var(--tx2);line-height:1.5">' + desc
-      + (bt.charRefErr ? ' <span style="color:var(--err-tx)">上次失败：' + bt.charRefErr + '，请重试「② 生成角色设定」</span>' : '')
-      + '</div></div>'
-      + (charReady ? '<button id="bed-regen-charref" class="bed-btn">↻ 重画角色设定</button>' : '')
-      + '</div>';
-    var rb = $('bed-regen-charref'); if(rb) rb.onclick = function(){
-      if(!confirm('重画角色设定图？已生成的绘本插画不会自动更新，可点「🎨 全部重画插画」或单页「↻ 重画插画」按新设定重画。')) return;
-      genBedtimeCharRef();
-    };
+    var rows = '';
+    for(var ci=0;ci<cs.length;ci++){
+      (function(ci){
+        var c = cs[ci], nm = bedCharName(c, ci);
+        var thumb2 = c.refURL
+          ? '<img src="' + c.refURL + '" alt="' + nm + '设定图" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line);flex:0 0 auto">'
+          : '<div style="width:64px;height:64px;border-radius:8px;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;color:var(--tx3);font-size:11px;text-align:center;flex:0 0 auto">暂无<br>设定图</div>';
+        rows += '<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
+          + thumb2
+          + '<div style="flex:1 1 220px;min-width:200px">'
+          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:13px;color:var(--info)">🎭 ' + nm + '</span><span style="font-size:11px;color:var(--tx3)">' + (c.refURL ? '✓ 已生成设定图' : '待生成设定图') + '</span></div>'
+          + '<input data-bedchar-name="' + ci + '" value="' + String(c.name||'').replace(/"/g,'&quot;') + '" placeholder="角色名（可选，如：小熊）" style="width:100%;margin-top:5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);font-size:12px">'
+          + '<input data-bedchar-desc="' + ci + '" value="' + String(c.desc||'').replace(/"/g,'&quot;') + '" placeholder="外观设定：物种/年龄/发型发色/五官/服装配色/标志特征" style="width:100%;margin-top:5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);font-size:12px">'
+          + (c.refErr ? '<div style="font-size:11px;color:var(--err-tx);margin-top:4px">上次失败：' + c.refErr + '</div>' : '')
+          + '</div>'
+          + '<div style="display:flex;gap:6px;flex-direction:column">'
+          + '<button data-bedchar-gen="' + ci + '" class="bed-btn" style="font-size:12px">' + (c.refURL ? '↻ 重画' : '🎨 生成设定图') + '</button>'
+          + (cs.length > 1 ? '<button data-bedchar-del="' + ci + '" class="bed-btn" style="font-size:12px;color:var(--err-tx)">删除</button>' : '')
+          + '</div></div>';
+      })(ci);
+    }
+    var addBtn = cs.length < 4
+      ? '<button id="bed-add-char" class="bed-btn" style="margin-top:4px">＋ 添加主角（' + cs.length + '/4）</button>'
+      : '<span style="font-size:12px;color:var(--tx3)">已到上限 4 个主角</span>';
+    cr.innerHTML = '<div style="font-size:13px;color:var(--info);margin:6px 0">🎯 角色设定（② 必做 · 人物一致性的锚）' + charChip + '</div>'
+      + rows + addBtn
+      + '<div style="font-size:11px;color:var(--tx3);margin-top:4px">默认 1 个主角，最多 4 个。每个主角可单独生成设定图，插画会参考全部已生成的设定图。</div>';
+    (function(){
+      var ins = cr.querySelectorAll('input[data-bedchar-name]');
+      for(var k=0;k<ins.length;k++){
+        ins[k].onchange = function(){ var i=num(this.getAttribute('data-bedchar-name')); var arr=bedChars(bt); if(arr[i]){ arr[i].name=this.value; if(i===0){ bt.charDesc=arr[0].desc||''; } saveStoryData(bt); renderBedtime(); } };
+      }
+      var ds = cr.querySelectorAll('input[data-bedchar-desc]');
+      for(var k2=0;k2<ds.length;k2++){
+        ds[k2].onchange = function(){ var i=num(this.getAttribute('data-bedchar-desc')); var arr=bedChars(bt); if(arr[i]){ arr[i].desc=this.value; if(i===0){ bt.charDesc=arr[0].desc||''; } saveStoryData(bt); renderBedtime(); } };
+      }
+      var gs = cr.querySelectorAll('button[data-bedchar-gen]');
+      for(var k3=0;k3<gs.length;k3++){
+        gs[k3].onclick = function(){
+          var i=num(this.getAttribute('data-bedchar-gen')), arr=bedChars(bt);
+          if(arr[i] && arr[i].refURL && !confirm('重画「' + bedCharName(arr[i], i) + '」的设定图？已生成的插画不会自动更新。')) return;
+          genBedtimeCharRef(i);
+        };
+      }
+      var xb = cr.querySelectorAll('button[data-bedchar-del]');
+      for(var k4=0;k4<xb.length;k4++){
+        xb[k4].onclick = function(){ delBedChar(num(this.getAttribute('data-bedchar-del'))); };
+      }
+      var ab = $('bed-add-char'); if(ab) ab.onclick = addBedChar;
+    })();
   }
   /* v2.64：门禁提示条 —— 把「为什么 ⑤ 不能点」说清楚，并给一键补齐入口。
      不自动补生成：那会在用户没预期时烧一次图片额度，且设定图失败时会静默退化成纯文字锚点。 */
@@ -1625,13 +1762,15 @@ function renderBedtime(){
   }
   var gcr = $('bed-gen-charref');
   if(gcr){
-    var crOk = bedCharRefReady();
-    gcr.textContent = crOk ? '✓ ② 角色设定已完成' : '② 生成角色设定（必做）';
-    gcr.className = 'bed-btn' + (crOk ? '' : ' bed-btn-primary');
+    var cs2 = bedChars(bt), doneN = 0;
+    for(var gi=0;gi<cs2.length;gi++){ if(cs2[gi].refURL) doneN++; }
+    var allDone = doneN >= cs2.length;
+    gcr.textContent = allDone ? ('✓ ② 角色设定已完成（' + doneN + '/' + cs2.length + '）') : ('② 生成角色设定（' + doneN + '/' + cs2.length + '，必做）');
+    gcr.className = 'bed-btn' + (allDone ? '' : ' bed-btn-primary');
     gcr.disabled = !!bt._charRefRunning;
-    gcr.title = crOk
-      ? '角色设定图已生成；点击可重画（已生成的插画不会自动更新）'
-      : '生成主角设定图 —— 生成短视频的前置条件';
+    gcr.title = allDone
+      ? '所有主角设定图已生成；如需重画请用各角色卡片上的「↻ 重画」'
+      : '补齐未生成的主角设定图 —— 生成短视频的前置条件';
   }
   // v2.60：新短视频分镜区（完整故事拆镜 + 每镜 5-12s + 运镜/环境声 + 画外旁白）
   var vss = $('bed-vshot-status');
