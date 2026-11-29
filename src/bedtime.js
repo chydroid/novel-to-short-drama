@@ -70,14 +70,95 @@ function normalizeBedChars(o){
   }
   return arr;
 }
-function bedCharsRefs(bt){
+/* only＝只取这些角色索引的设定图（按页/按镜控制参考图，防无关角色被画进来）；省略＝全部 */
+function bedCharsRefs(bt, only){
   var cs = bedChars(bt), out = [];
-  for(var i=0;i<cs.length;i++){ if(cs[i].refURL && String(cs[i].refURL).trim()) out.push(String(cs[i].refURL).trim()); }
+  var use = (Array.isArray(only) && only.length) ? only : cs.map(function(_, i){ return i; });
+  for(var k=0;k<use.length;k++){
+    var c = cs[use[k]];
+    if(c && c.refURL && String(c.refURL).trim()) out.push(String(c.refURL).trim());
+  }
   return out;
 }
 function bedCharName(c, i){
   var n = c && String(c.name || '').trim();
   return n || ('主角' + ((num(i) || 0) + 1));
+}
+/* -------- v2.67：每页/每镜「真正出场的角色」 --------
+ * 多角色最大的副作用：把所有角色的设定图与外观描述都塞进每一页，
+ * 模型看到参考图里有 2-4 个人，即使本页故事只写了主角，也会把配角一起画进去。
+ * 这里为每一页/每一镜算出场名单（返回 chars 索引，保持 chars 顺序＝第一个始终是画面主体）：
+ *   ① 优先用 LLM 给的 cast（故事页与分镜都会产出角色名数组）；
+ *   ② 旧数据无 cast → 在本页文字 + 画面提示词里按角色名是否出现来探测；
+ *   ③ 都探不到 → 只保留第一个角色（主角）。绝不把全部角色塞进单角色画面。 */
+function bedCastList(raw){
+  if(!Array.isArray(raw)) return [];
+  var out = [];
+  for(var i=0;i<raw.length;i++){
+    var v = String(raw[i] == null ? '' : raw[i]).trim();
+    if(v && out.indexOf(v) < 0) out.push(v);
+  }
+  return out.slice(0, 4);
+}
+/* 自动生成的名字（主角/主角2…）不参与按名探测：它们不会出现在正文里，匹配只会造成误判 */
+function bedAutoNamed(nm){ return !nm || /^主角[0-9]*$/.test(nm); }
+function bedCastByName(names){
+  var bt = state.bedtime || {}, cs = bedChars(bt), out = [];
+  var list = bedCastList(names);
+  for(var k=0;k<list.length;k++){
+    var n = list[k], hit = -1;
+    for(var i=0;i<cs.length;i++){
+      var cn = bedCharName(cs[i], i);
+      if(!bedAutoNamed(cn) && cn === n){ hit = i; break; }
+    }
+    if(hit < 0){
+      for(var j=0;j<cs.length;j++){
+        var cj = bedCharName(cs[j], j);
+        if(bedAutoNamed(cj)) continue;
+        if(n.indexOf(cj) >= 0 || cj.indexOf(n) >= 0){ hit = j; break; }
+      }
+    }
+    if(hit >= 0 && out.indexOf(hit) < 0) out.push(hit);
+  }
+  return out;
+}
+function bedCastDetect(text){
+  var bt = state.bedtime || {}, cs = bedChars(bt), out = [];
+  var t = String(text || '');
+  if(!t) return out;
+  for(var i=0;i<cs.length;i++){
+    var nm = bedCharName(cs[i], i);
+    if(bedAutoNamed(nm) || nm.length < 2) continue;
+    if(t.indexOf(nm) >= 0) out.push(i);
+  }
+  return out;
+}
+function bedPageCast(p){
+  var out = bedCastByName(p && p.cast);
+  if(!out.length){
+    out = bedCastDetect(String((p && p.imgPrompt) || '') + ' '
+      + String((p && p.text) || '') + ' ' + String((p && p.scene) || '')
+      + ' ' + String((p && p.narration) || ''));
+  }
+  if(!out.length) out = [0];
+  out.sort(function(a, b){ return a - b; });
+  return out;
+}
+/* 只取指定角色的外观描述；指定了名单但都没描述时返回空串（不回落到全体角色，避免把别人写进画面） */
+function bedCastDesc(list){
+  var bt = state.bedtime || {}, cs = bedChars(bt), parts = [];
+  var use = (Array.isArray(list) && list.length) ? list : null;
+  var idx = use || cs.map(function(_, i){ return i; });
+  for(var k=0;k<idx.length;k++){
+    var i = idx[k], c = cs[i]; if(!c) continue;
+    var d = String(c.desc || '').trim(); if(!d) continue;
+    parts.push(bedCharName(c, i) + '：' + d);
+  }
+  return parts.join('；');
+}
+function bedCastNames(list){
+  var cs = bedChars(state.bedtime || {});
+  return (list || []).map(function(i){ return bedCharName(cs[i], i); });
 }
 function addBedChar(){
   var bt = state.bedtime; if(!bt) return;
@@ -175,7 +256,8 @@ function loadBedtimeStory(id, initial){
     var audURL = '';
     if(p.audRemote && p.audURL && p.audURL.indexOf('blob:') !== 0) audURL = p.audURL;
     return {
-      text:p.text||'', imgPrompt:p.imgPrompt||'', imgURL:p.imgURL||'', audURL:audURL, audB64:'',
+      text:p.text||'', imgPrompt:p.imgPrompt||'', cast:bedCastList(p.cast),
+      imgURL:p.imgURL||'', audURL:audURL, audB64:'',
       audMime:p.audMime||'', audRemote:!!p.audRemote, imgErr:p.imgErr||'', audErr:p.audErr||'',
       clips: Array.isArray(p.clips) ? p.clips.slice() : []
     };
@@ -193,7 +275,7 @@ function loadBedtimeStory(id, initial){
     return {
       no: num(v.no) || d.no, pageIdx: Math.max(0, num(v.pageIdx) || 0),
       scene: v.scene || '', prompt: v.prompt || '', camera: v.camera || '',
-      amb: v.amb || '', narration: v.narration || '', shotSize: v.shotSize || '',
+      amb: v.amb || '', narration: v.narration || '', shotSize: v.shotSize || '', cast: bedCastList(v.cast),
       seconds: bedVShotClampSec(num(v.seconds) || 6),
       vidURL: v.vidURL || '', vidErr: v.vidErr || '', taskId: v.taskId || '',
       vstat: v.vstat || '未生成'
@@ -226,11 +308,11 @@ function saveStoryData(bt){
     vshotSig: bt.vshotSig || '', vidSec: bedVShotClampSec(num(bt.vidSec) || 6), vshotsN: Math.max(0, num(bt.vshotsN) || 0),
     vshots: (bt.vshots || []).map(function(v){
       return { no:v.no, pageIdx:v.pageIdx, scene:v.scene, prompt:v.prompt, camera:v.camera,
-        amb:v.amb, narration:v.narration, shotSize:v.shotSize, seconds:bedVShotClampSec(num(v.seconds) || 6),
+        amb:v.amb, narration:v.narration, shotSize:v.shotSize, cast:bedCastList(v.cast), seconds:bedVShotClampSec(num(v.seconds) || 6),
         vidURL:v.vidURL || '', vidErr:v.vidErr || '', taskId:v.taskId || '', vstat:v.vstat || '未生成' };
     }),
     pages: (bt.pages || []).map(function(p){
-      var o = { text:p.text||'', imgPrompt:p.imgPrompt||'', imgURL:p.imgURL||'', imgErr:p.imgErr||'', audErr:p.audErr||'', audRemote:!!p.audRemote, audMime:p.audMime||'', clips:(p.clips||[]).slice() };
+      var o = { text:p.text||'', imgPrompt:p.imgPrompt||'', cast:bedCastList(p.cast), imgURL:p.imgURL||'', imgErr:p.imgErr||'', audErr:p.audErr||'', audRemote:!!p.audRemote, audMime:p.audMime||'', clips:(p.clips||[]).slice() };
       if(p.audRemote && p.audURL && p.audURL.indexOf('blob:') !== 0) o.audURL = p.audURL;
       return o;
     })
@@ -420,10 +502,13 @@ function genBedtimeStory(){
   var bt = state.bedtime, target = bt;         /* target 固定指向本次要生成的故事，防生成期间切换串档 */
   if(cfg.textKey){
     var sys = '你是一个儿童睡前故事作家。根据用户的「主题」创作一个温柔、治愈、适合 5-8 岁儿童的睡前故事。'
-      + '请只输出 JSON，格式：{"title":"故事标题","characters":[{"name":"角色名","desc":"该角色的固定外观设定"}],"pages":[{"text":"这一页的旁白文字（1-3 句，温暖简短）","imgPrompt":"这一页对应的绘本插画提示词（中文，描述画面、角色、氛围，不要含文字）"}]}。'
+      + '请只输出 JSON，格式：{"title":"故事标题","characters":[{"name":"角色名","desc":"该角色的固定外观设定"}],"pages":[{"text":"这一页的旁白文字（1-3 句，温暖简短）","cast":["这一页画面里真正出现的角色名"],"imgPrompt":"这一页对应的绘本插画提示词（中文，描述画面、角色、氛围，不要含文字）"}]}。'
       + '「characters」列出故事中真正登场的主要角色，1-4 个（严禁超过 4 个），按重要性从高到低排列：第一个必须是故事主角，其余按戏份由多到少；只出现一次的路人、背景群众不要列入。'
       + '每个 desc 是 20-60 字的固定外观设定，必须写清物种/年龄/性别、体型、发型发色、五官特点、服装款式与配色、标志性特征，用于生成角色设定图；同一角色在所有页必须完全一致。'
       + '每页的 imgPrompt 只描述该页的场景、动作与氛围，严禁改写角色的外观、服装或配色（角色形象以 characters 为准，始终保持同一形象）。'
+      + '每页的 cast 必须逐页填写：只列这一页画面里真正出现的角色，名字必须与 characters 里的 name 完全一致；'
+      + '这一页只有主角在场就只写主角一个，没出场的角色绝对不要写进去（系统会严格按 cast 决定画面里有几个角色、用谁的设定图作参考）；'
+      + 'cast 写空数组会被视为「只有主角」。'
       + '页数由用户指定。不要输出 JSON 以外的任何内容。';
     var user = '主题：' + theme0 + '\n适读年龄：' + (bt.age || '5-8 岁') + '\n页数：' + bt.pagesN
       + '\n画风：' + bt.artStyle + '\n情绪基调：' + bt.style;
@@ -485,7 +570,8 @@ function applyStory(obj, target){
   var c0 = bt.chars[0];
   bt.charDesc = c0.desc || ''; bt.charRefURL = ''; bt.charRefErr = '';
   bt.pages = (obj.pages || []).map(function(p){
-    return { text:String(p.text || ''), imgPrompt:String(p.imgPrompt || p.text || ''), imgURL:'', audURL:'', audB64:'', audMime:'', audRemote:false, imgErr:'', audErr:'' };
+    return { text:String(p.text || ''), imgPrompt:String(p.imgPrompt || p.text || ''), cast:bedCastList(p.cast),
+             imgURL:'', audURL:'', audB64:'', audMime:'', audRemote:false, imgErr:'', audErr:'' };
   });
   /* v2.60：故事内容整体更换 → 旧分镜作废（要求按最新完整故事重新拆镜），下次点 ⑤ 自动重拆 */
   bt.vshots = []; bt.vshotSig = ''; bt.videoStatus = '';
@@ -548,20 +634,24 @@ function bedCharDesc(){
   var th = (bt.theme || '').trim();
   return th ? ('本故事的主角（' + th + '）的可爱卡通形象') : '本故事的可爱主角';
 }
-/* 每页插画提示词：角色锁（参考图 + 文字锚点）+ 本页场景动作 + 统一画风 */
+/* 每页插画提示词：出场角色名单（硬边界）+ 角色锁（参考图 + 文字锚点）+ 本页场景动作 + 统一画风。
+ * v2.67：只写本页出场的角色，并显式声明「不许出现名单外角色」——这是消除
+ * 「故事只写了主角、画面却冒出配角」的关键（此前把全部角色描述写进每一页）。 */
 function bedImgPrompt(p){
   var bt = state.bedtime || {};
   var cs = bedChars(bt), parts = [];
-  var hasRef = false, hasDesc = false;
-  for(var i=0;i<cs.length;i++){
-    if(cs[i].refURL && String(cs[i].refURL).trim()) hasRef = true;
-    if(String(cs[i].desc || '').trim()) hasDesc = true;
-  }
+  var cast = bedPageCast(p), names = bedCastNames(cast);
+  var hasRef = false;
+  for(var i=0;i<cast.length;i++){ var c = cs[cast[i]]; if(c && c.refURL && String(c.refURL).trim()) hasRef = true; }
+  var cd = bedCastDesc(cast);
+  parts.push('本页画面中只出现 ' + cast.length + ' 个角色：' + names.join('、') + '。'
+    + '严禁画出名单之外的任何角色，不要添加路人、围观群众或背景人物；'
+    + (cast.length === 1 ? '画面中只有' + names[0] + '一个角色，不要出现第二个角色。' : ''));
   if(hasRef){
-    parts.push('画面中出现的角色必须与参考图是同一个角色：保持完全相同的物种、年龄、发型发色、五官、服装款式与配色，'
+    parts.push('上述角色的形象必须与参考图完全一致：保持相同的物种、年龄、发型发色、五官、服装款式与配色，'
       + '不要重新设计角色外观、不要更换衣服、不要改变体型；');
   }
-  if(hasDesc) parts.push('角色外观设定（所有页统一）：' + bedCharDesc() + '。');
+  if(cd) parts.push('角色外观设定（所有页统一）：' + cd + '。');
   parts.push('场景与动作：' + (p.imgPrompt || p.text || '') + '。');
   parts.push('画风（整本绘本统一）：' + (bt.artStyle || '童话水彩绘本') + '，氛围：' + (bt.style || '温柔')
     + '，儿童绘本插画，画面柔和温暖，不要出现任何文字。');
@@ -633,8 +723,9 @@ function genBedtimeImage(p, idx){
     ratio:bt.ratio || '3:4',
     extra_body:{ response_format:'url' }
   };
-  /* v2.65：多主角——把所有已生成设定图的角色作为多张参考图传入（主流程副图同款机制） */
-  var refs = bedCharsRefs(bt);
+  /* v2.67：参考图只传「本页出场的角色」——把全部角色的设定图都塞进去，
+   * 模型会把参考图里的每个人都当成要画的对象，单角色页就会凭空多出一个配角。 */
+  var refs = bedCharsRefs(bt, bedPageCast(p));
   if(refs.length) body.extra_body.image = refs;
   /* v2.62：插画提交补齐限流韧性——与 submitAgnesVideo 共用 isApiLimitErr/agnesErrMsg/
    * retryAfterMs 同一套词表与退避策略（v2.61 只修了视频，插画链路仍是单发一次：
@@ -942,8 +1033,11 @@ function genOneClip(p, seg){
     + '重要：这段是第三人称画外旁白，角色不要开口说话、不要出现说话口型；'
     + '请生成温柔舒缓的画外旁白配音来朗读它（音色：' + voice + '），'
     + '并配以轻柔舒缓的摇篮曲背景音乐，营造安静助眠的氛围。';
-  /* v2.58：主角外观锚点——视频以本页插画为首帧，角色形象已由设定图锁定，这里再用文字锁一道 */
-  var cd = bedCharDesc();
+  /* v2.58：角色外观锚点——视频以本页插画为首帧，角色形象已由设定图锁定，这里再用文字锁一道
+     v2.67：只锚定本页出场的角色，避免单角色页被其它角色的描述带出第二个角色 */
+  var cast = bedPageCast(p);
+  prompt += '本页画面中只出现 ' + cast.length + ' 个角色：' + bedCastNames(cast).join('、') + '，不要出现名单外的角色。';
+  var cd = bedCastDesc(cast);
   if(cd) prompt += '角色外观必须与首帧插画严格一致，不要改变：' + cd + '。';
   /* 对齐官方 agnes-video-2.5-flash（OpenAI-Videos 兼容）：mode 必填；插画作首帧走 keyframe；
      秒数取 4–12，Flash 固定 720P。禁用不存在的 width/height/num_frames/frame_rate/extra_body。 */
@@ -1059,7 +1153,7 @@ function bedAllClips(){
  * 旧版「按页旁白切片」数据（p.clips）保留原样展示与播放，新生成一律走本管线。 */
 var bedPollers = {};                 /* 镜索引 → setInterval（刷新后在途恢复用） */
 function newBedVShot(){
-  return { no:0, pageIdx:0, scene:'', prompt:'', camera:'', amb:'', narration:'', shotSize:'',
+  return { no:0, pageIdx:0, scene:'', prompt:'', camera:'', amb:'', narration:'', shotSize:'', cast:[],
     seconds:6, vidURL:'', vidErr:'', taskId:'', vstat:'未生成', _vrun:false };
 }
 function bedVShotClampSec(s){ return Math.min(12, Math.max(5, Math.round(num(s) || 6))); }
@@ -1079,6 +1173,8 @@ function bedSplitSys(n, sec){
   return '你是一位专业的儿童睡前故事短视频导演。请把用户给的完整睡前故事拆成 ' + n + ' 个镜头，每镜约 ' + sec + ' 秒（按叙事节奏每镜可在 5-12 秒之间增减）。'
     + '【一致性——最重要】主角外观设定：' + (cd || '可爱卡通主角') + '。所有镜头必须是同一个主角，物种、发型发色、五官、服装款式与配色完全一致，禁止重新设计外观。'
     + '【画面】scene 与 prompt 用中文写构图、动作、环境、光影与氛围；不要写主角的外貌与服装细节（由系统统一注入），画面中不要出现任何文字；'
+    + '【出场角色】cast 只列这一镜画面里真正出现的角色名（必须与上面的角色设定同名，不要用「主角」代称）；这一镜只有一个角色就只写一个，'
+    + '不要把没出场的角色写进去——系统会严格按 cast 决定这一镜画几个角色、用谁的设定图作参考，多写会让画面凭空多出人物；'
     + '【运镜】camera 只能从这些词里选一个：' + cams.join('、') + '。要电影级、舒缓优雅，符合睡前故事的安静节奏，不要激烈晃动；'
     + '【自然环境声】amb 写这一镜的自然环境声与背景音乐（中文 10-24 字，如「夜晚森林的虫鸣与微风，轻柔摇篮曲」「壁炉里柴火噼啪，远处海浪」），必须与画面场景匹配；'
     + '【旁白】narration 写这一镜对应的第三人称睡前旁白（温柔舒缓，1-2 句，直接用故事原文或轻微润色；不要写成角色对白）；'
@@ -1086,7 +1182,7 @@ function bedSplitSys(n, sec){
     + '【景别】shot_size 从「远景/全景/中景/近景/特写」中选一个，按叙事节奏分布，不要连续多镜同景别；'
     + 'seconds 填 5 到 12 之间的整数；'
     + '只输出严格 JSON 数组，不要解释文字，不要代码块围栏。格式：'
-    + '[{"shot":1,"page":1,"shot_size":"全景","scene":"月光下的森林小屋，主角坐在窗边望向星空","prompt":"月光下的森林小屋，主角坐在窗边望向星空，暖黄灯光透出窗户，萤火虫在草丛间漂浮","camera":"缓推","amb":"夜晚森林的虫鸣与微风，轻柔摇篮曲","narration":"夜深了，小熊抱着枕头，望见窗外一闪一闪的小星星。","seconds":6}]';
+    + '[{"shot":1,"page":1,"shot_size":"全景","cast":["小熊"],"scene":"月光下的森林小屋，小熊坐在窗边望向星空","prompt":"月光下的森林小屋，小熊坐在窗边望向星空，暖黄灯光透出窗户，萤火虫在草丛间漂浮","camera":"缓推","amb":"夜晚森林的虫鸣与微风，轻柔摇篮曲","narration":"夜深了，小熊抱着枕头，望见窗外一闪一闪的小星星。","seconds":6}]';
 }
 /* 拆镜：按完整故事文本调用文本模型，产出结构化分镜（复用小说管线的 loose 解析） */
 function bedSplitShots(force){
@@ -1121,6 +1217,7 @@ function bedSplitShots(force){
       v.amb = String(it.amb || it.ambient || it.sound || '').trim();
       v.narration = String(it.narration || it.line || it.narr || '').trim();
       v.shotSize = String(it.shot_size || it.size || '').trim();
+      v.cast = bedCastList(it.cast || it.roles || it.chars);
       v.seconds = bedVShotClampSec(num(it.seconds) || sec);
       return v;
     });
@@ -1149,7 +1246,10 @@ function bedVideoPrompt(vs){
   var p = '儿童睡前故事绘本动画片段，' + art + '风格，' + mood + '氛围。';
   if(camEn) p += '电影级运镜：' + camEn + '。';
   p += '画面：' + (vs.prompt || vs.scene || '安静的睡前场景') + '。';
-  var cd = bedCharDesc();
+  /* v2.67：只锚定这一镜出场的角色，并禁止凭空加人（此前注入全部角色 → 单角色镜头里冒出配角） */
+  var cast = bedPageCast({ cast:vs.cast, imgPrompt:(vs.prompt || vs.scene || ''), narration:vs.narration, text:vs.scene || '' });
+  p += '本镜画面中只出现 ' + cast.length + ' 个角色：' + bedCastNames(cast).join('、') + '，不要出现名单外的角色。';
+  var cd = bedCastDesc(cast);
   if(cd) p += '角色外观必须与首帧插画严格一致，不要改变：' + cd + '。';
   if(vs.amb) p += '自然环境声：' + vs.amb + '。';
   if(vs.narration){
