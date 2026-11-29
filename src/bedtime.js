@@ -43,10 +43,13 @@ function bedChars(bt){
     c0.desc = String(bt.charDesc || '').trim();
     c0.refURL = String(bt.charRefURL || '').trim();
     arr = [c0];
-  } else if(arr[0] && !arr[0].desc && !arr[0].refURL){
-    /* 兼容：chars[0] 仍是空壳、但旧字段有值（只写旧字段的旧代码/旧数据）→ 用旧字段补齐 */
-    if(bt.charDesc) arr[0].desc = String(bt.charDesc).trim();
-    if(bt.charRefURL) arr[0].refURL = String(bt.charRefURL).trim();
+  } else if(arr[0]){
+    /* 兼容：只写旧字段的旧代码/旧数据 → 逐字段补齐（旧字段是 chars[0] 的镜像；
+     * 增删角色、故事重建处都会同步镜像，因此回填不会把别的角色的图带回来）。
+     * 不能只在「chars[0] 全空」时补：故事自动识别主角后 desc 已有值，
+     * 若沿用旧条件，旧路径写入的 charRefURL 会被永久忽略，视频门禁永远解不开。 */
+    if(!arr[0].desc && bt.charDesc) arr[0].desc = String(bt.charDesc).trim();
+    if(!arr[0].refURL && bt.charRefURL) arr[0].refURL = String(bt.charRefURL).trim();
   }
   arr = arr.slice(0, 4);
   if(!arr.length) arr = [newBedChar('主角')];
@@ -417,9 +420,10 @@ function genBedtimeStory(){
   var bt = state.bedtime, target = bt;         /* target 固定指向本次要生成的故事，防生成期间切换串档 */
   if(cfg.textKey){
     var sys = '你是一个儿童睡前故事作家。根据用户的「主题」创作一个温柔、治愈、适合 5-8 岁儿童的睡前故事。'
-      + '请只输出 JSON，格式：{"title":"故事标题","character":"主角的固定外观设定","pages":[{"text":"这一页的旁白文字（1-3 句，温暖简短）","imgPrompt":"这一页对应的绘本插画提示词（中文，描述画面、角色、氛围，不要含文字）"}]}。'
-      + '「character」是整本绘本唯一的主角外观设定（20-60字）：写清物种/年龄/性别、发型发色、五官特点、服装款式与配色、标志性特征，所有页必须完全一致。'
-      + '每页的 imgPrompt 只描述该页的场景、动作与氛围，严禁改写主角的外观、服装或配色（主角形象以 character 为准，始终保持同一形象）。'
+      + '请只输出 JSON，格式：{"title":"故事标题","characters":[{"name":"角色名","desc":"该角色的固定外观设定"}],"pages":[{"text":"这一页的旁白文字（1-3 句，温暖简短）","imgPrompt":"这一页对应的绘本插画提示词（中文，描述画面、角色、氛围，不要含文字）"}]}。'
+      + '「characters」列出故事中真正登场的主要角色，1-4 个（严禁超过 4 个），按重要性从高到低排列：第一个必须是故事主角，其余按戏份由多到少；只出现一次的路人、背景群众不要列入。'
+      + '每个 desc 是 20-60 字的固定外观设定，必须写清物种/年龄/性别、体型、发型发色、五官特点、服装款式与配色、标志性特征，用于生成角色设定图；同一角色在所有页必须完全一致。'
+      + '每页的 imgPrompt 只描述该页的场景、动作与氛围，严禁改写角色的外观、服装或配色（角色形象以 characters 为准，始终保持同一形象）。'
       + '页数由用户指定。不要输出 JSON 以外的任何内容。';
     var user = '主题：' + theme0 + '\n适读年龄：' + (bt.age || '5-8 岁') + '\n页数：' + bt.pagesN
       + '\n画风：' + bt.artStyle + '\n情绪基调：' + bt.style;
@@ -441,23 +445,56 @@ function genBedtimeStory(){
     toast('未配置文本模型，使用演示故事（演示模式）');
   }
 }
+/* -------- v2.66：故事生成后自动识别主角 --------
+ * 从 LLM 产出的 characters 里解析「故事中真正的主要角色」（1-4 个，保持其重要性顺序），
+ * 每个角色的 desc 就是生成设定图所需的外观提示词，直接填入角色卡片，用户无需手写。
+ * 兼容旧格式：只有 character 字符串时回落为 1 个主角。
+ * 容错字段别名（name/role/title、desc/appearance/look/description），
+ * 并硬截断到 4 个（prompt 已要求 ≤4，这里再兜一层，防模型多说）。 */
+function bedCharsFromStory(obj){
+  obj = obj || {};
+  var list = [];
+  if(Array.isArray(obj.characters)) list = obj.characters;
+  else if(obj.characters && typeof obj.characters === 'object') list = [obj.characters];
+  var out = [];
+  for(var i=0;i<list.length && out.length<4;i++){
+    var c = list[i];
+    if(!c || typeof c !== 'object') continue;
+    var nm = String(c.name || c.role || c.title || '').trim();
+    var ds = String(c.desc || c.appearance || c.look || c.description || '').trim();
+    if(!nm && !ds) continue;
+    var ch = newBedChar(nm || ('主角' + (out.length + 1)));
+    ch.desc = ds;
+    out.push(ch);
+  }
+  if(!out.length){
+    var c0 = newBedChar('主角');
+    var legacy = String(obj.character || '').trim();
+    if(legacy) c0.desc = legacy;
+    out = [c0];
+  }
+  return out;
+}
 function applyStory(obj, target){
   var bt = target || state.bedtime;
   bt.title = obj.title || bt.theme || '睡前故事';
-  /* v2.65：故事重新生成 → 角色重置为「LLM 产出的 1 个主角」（旧多角色设定作废，避免新故事顶着上一版的脸） */
-  var c0 = newBedChar('主角');
-  if(obj.character && String(obj.character).trim()) c0.desc = String(obj.character).trim();
-  bt.chars = [c0];
-  bt.charDesc = c0.desc; bt.charRefURL = ''; bt.charRefErr = '';
+  /* v2.66：故事重新生成 → 按故事内容自动识别主角（1-4 个，按重要性排序），
+   * 并把每个角色的外观设定（即设定图提示词）预先填进角色卡片；
+   * 旧设定图一律作废（charRefURL 不继承），避免新故事顶着上一版的脸。 */
+  bt.chars = bedCharsFromStory(obj);
+  var c0 = bt.chars[0];
+  bt.charDesc = c0.desc || ''; bt.charRefURL = ''; bt.charRefErr = '';
   bt.pages = (obj.pages || []).map(function(p){
     return { text:String(p.text || ''), imgPrompt:String(p.imgPrompt || p.text || ''), imgURL:'', audURL:'', audB64:'', audMime:'', audRemote:false, imgErr:'', audErr:'' };
   });
   /* v2.60：故事内容整体更换 → 旧分镜作废（要求按最新完整故事重新拆镜），下次点 ⑤ 自动重拆 */
   bt.vshots = []; bt.vshotSig = ''; bt.videoStatus = '';
-  bt.status = '故事已生成（' + bt.pages.length + ' 页）';
+  var nCh = bt.chars.length;
+  bt.status = '故事已生成（' + bt.pages.length + ' 页）· 已识别 ' + nCh + ' 个主角'
+    + (nCh > 1 ? '（按戏份排序）' : '') + ' · 设定图提示词已填好，点 ② 生成';
   saveStoryData(bt);
   renderBedtime();
-  toast('故事已生成：' + bt.pages.length + ' 页');
+  toast('故事已生成：' + bt.pages.length + ' 页，自动识别 ' + nCh + ' 个主角，设定图提示词已填好');
 }
 /* -------- v2.58：角色一致性（解决「每页独立绘制、人物形象不统一」） --------
  * 做法对齐主流程已验证的一致性体系（compute.js anchorsForShot + api.js buildImageBody）：
@@ -1703,7 +1740,7 @@ function renderBedtime(){
         rows += '<div style="display:flex;gap:10px;align-items:flex-start;flex-wrap:wrap;margin:6px 0;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
           + thumb2
           + '<div style="flex:1 1 220px;min-width:200px">'
-          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:13px;color:var(--info)">🎭 ' + nm + '</span><span style="font-size:11px;color:var(--tx3)">' + (c.refURL ? '✓ 已生成设定图' : '待生成设定图') + '</span></div>'
+          + '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span style="font-size:13px;color:var(--info)">🎭 ' + nm + '</span><span style="font-size:11px;color:var(--tx3)">' + (c.refURL ? '✓ 已生成设定图' : (String(c.desc || '').trim() ? '✓ 提示词已填好 · 待生成' : '待生成设定图')) + '</span></div>'
           + '<input data-bedchar-name="' + ci + '" value="' + String(c.name||'').replace(/"/g,'&quot;') + '" placeholder="角色名（可选，如：小熊）" style="width:100%;margin-top:5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);font-size:12px">'
           + '<input data-bedchar-desc="' + ci + '" value="' + String(c.desc||'').replace(/"/g,'&quot;') + '" placeholder="外观设定：物种/年龄/发型发色/五官/服装配色/标志特征" style="width:100%;margin-top:5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--tx);font-size:12px">'
           + (c.refErr ? '<div style="font-size:11px;color:var(--err-tx);margin-top:4px">上次失败：' + c.refErr + '</div>' : '')
