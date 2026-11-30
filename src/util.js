@@ -172,7 +172,7 @@ function closestAct(el){
 }
 
 /* ---- 自绘确认弹窗：资料库页面在 iframe 沙箱里，原生 confirm 会被静默拦截 ---- */
-var _dlgResolve = null, _dlgInput = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传 */
+var _dlgResolve = null, _dlgInput = false, _dlgAllowEmpty = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传 */
 function askConfirm(msg, okText, danger){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = danger ? '危险操作' : '请确认';
@@ -185,13 +185,14 @@ function askConfirm(msg, okText, danger){
     $('dialog').classList.add('on');
     $('dlgMask').classList.add('on');
     _dlgInput = false;
+    _dlgAllowEmpty = false;
     _dlgResolve = resolve;
   });
 }
 /* v2.20：自绘输入弹窗——原生 window.prompt 和 confirm 一样会被 iframe 沙箱静默拦截，
    而「存为预设 / 另存套餐」这类命名操作必须收一个字符串。确定返回 trim 后的名称（空则视为取消），
    取消返回 null；回车等同「确定」。 */
-function askInput(msg, defVal, okText){
+function askInput(msg, defVal, okText, allowEmpty){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = '请输入名称';
     $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' +
@@ -204,6 +205,7 @@ function askInput(msg, defVal, okText){
     $('dialog').classList.add('on');
     $('dlgMask').classList.add('on');
     _dlgInput = true;
+    _dlgAllowEmpty = !!allowEmpty;
     _dlgResolve = resolve;
     setTimeout(function(){ var el = $('dlgInput'); if(el){ el.focus(); el.select(); } }, 30);
   });
@@ -213,11 +215,15 @@ function closeDlg(v){
   $('dlgMask').classList.remove('on');
   if($('dlgNo')) $('dlgNo').style.display = '';
   var inputMode = _dlgInput; _dlgInput = false;
+  var allowEmpty = _dlgAllowEmpty; _dlgAllowEmpty = false;
   var r = _dlgResolve; _dlgResolve = null;
   if(!r) return;
   if(inputMode){
     var el = $('dlgInput'), val = el ? String(el.value || '').trim() : '';
-    r((v && val) ? val : null);
+    /* v2.69：allowEmpty 时「确定」即使留空也返回空串（重画修改意见可不填）；
+     * 取消一律 null；默认仍沿用「空＝取消」，不影响存预设/改名等老调用点 */
+    if(!v) r(null);
+    else r(allowEmpty ? val : (val || null));
     return;
   }
   r(v);

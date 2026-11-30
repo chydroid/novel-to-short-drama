@@ -356,7 +356,7 @@ function syncBedStorySelect(){
     if(x.title && x.title !== label) label = x.title + '（' + (x.theme || '') + '）';
     /* v2.68：下拉项限长——标题再长也不能把 select 撑破容器；完整标题留在 title 供悬停查看。
        value 仍是故事 id，截断不影响切换/选中逻辑。 */
-    var full = String(label || '未命名故事'), chars = Array.from(full), MAX = 18;
+    var full = String(label || '未命名故事'), chars = Array.from(full), MAX = 30;
     o.textContent = chars.length > MAX ? chars.slice(0, MAX).join('') + '…' : full;
     if(chars.length > MAX) o.title = full;
     sel.appendChild(o);
@@ -642,7 +642,9 @@ function bedCharDesc(){
 /* 每页插画提示词：出场角色名单（硬边界）+ 角色锁（参考图 + 文字锚点）+ 本页场景动作 + 统一画风。
  * v2.67：只写本页出场的角色，并显式声明「不许出现名单外角色」——这是消除
  * 「故事只写了主角、画面却冒出配角」的关键（此前把全部角色描述写进每一页）。 */
-function bedImgPrompt(p){
+/* v2.69：note＝「重画插画」弹窗里的修改意见，追加在末尾并标为最高优先级；
+ * 同时锁住角色与画风，避免为了改一处把整页风格带偏。 */
+function bedImgPrompt(p, note){
   var bt = state.bedtime || {};
   var cs = bedChars(bt), parts = [];
   var cast = bedPageCast(p), names = bedCastNames(cast);
@@ -660,6 +662,8 @@ function bedImgPrompt(p){
   parts.push('场景与动作：' + (p.imgPrompt || p.text || '') + '。');
   parts.push('画风（整本绘本统一）：' + (bt.artStyle || '童话水彩绘本') + '，氛围：' + (bt.style || '温柔')
     + '，儿童绘本插画，画面柔和温暖，不要出现任何文字。');
+  var nt = String(note || '').trim();
+  if(nt) parts.push('本次修改要求（最高优先级，必须执行）：' + nt + '。除本条要求外，角色形象、年龄、服装配色与本页整体画风保持不变。');
   return parts.join('');
 }
 /* 生成「角色设定图」：全书一致性的锚。失败时 resolve(false) 让后续插画退化为纯文字锚点，不中断流程 */
@@ -719,11 +723,11 @@ function genBedtimeCharRef(idx){
   }
   return next();
 }
-function genBedtimeImage(p, idx){
+function genBedtimeImage(p, idx, note){
   var bt = state.bedtime;
   var body = {
     model:(cfg.imgModel || 'agnes-image-2.5-flash'),
-    prompt: bedImgPrompt(p),
+    prompt: bedImgPrompt(p, note),
     size:cfg.imgSize || '1024x1024',
     ratio:bt.ratio || '3:4',
     extra_body:{ response_format:'url' }
@@ -896,7 +900,8 @@ function genBedtimeImages(forceAll){
 }
 /* v2.59：单页重画——对某一页插画不满意（或该页上次失败）时，只重做这一页，不影响其它页。
  * 已有角色设定图时自动作为参考图；没有则先补生成设定图再画，保证全书人物一致。 */
-function regenBedtimeImage(i){
+/* v2.69：note＝用户填写的修改意见（可为空），一路透传给 genBedtimeImage 注入提示词 */
+function regenBedtimeImage(i, note){
   var bt = state.bedtime, myId = bt.id;
   var p = bt.pages[i];
   if(!p){ toast('页面不存在'); return; }
@@ -911,7 +916,7 @@ function regenBedtimeImage(i){
       if(state.bedtimeId !== myId){ bt._genImgRunning = false; return; }
       p._imgRunning = true; p.imgErr = '';
       bt.status = '正在重画第 ' + (i + 1) + ' 页插画…'; renderBedtime();
-      genBedtimeImage(p, i).then(function(url){
+      genBedtimeImage(p, i, note).then(function(url){
         bt._genImgRunning = false;
         if(state.bedtimeId !== myId) return;
         p._imgRunning = false; p.imgURL = url; p.imgErr = '';
@@ -2049,7 +2054,14 @@ function renderBedtime(){
     var rg = document.createElement('button');
     rg.textContent = p._imgRunning ? '↻ 重画中…' : '↻ 重画插画';
     rg.disabled = !!p._imgRunning;
-    rg.onclick = function(){ regenBedtimeImage(i); };
+    /* v2.69：先收修改意见（可留空直接确定），确认后才重画；取消不消耗配额 */
+    rg.onclick = function(){
+      askInput('重画第 ' + (i + 1) + ' 页插画。可填写修改意见（留空则按原提示词重画）：', '', '开始重画', true)
+        .then(function(note){
+          if(note === null) return;   /* 取消：不重画 */
+          regenBedtimeImage(i, note);
+        });
+    };
     card.appendChild(img); card.appendChild(txt); card.appendChild(aud); card.appendChild(dl); card.appendChild(rg);
     pg.appendChild(card);
   });
