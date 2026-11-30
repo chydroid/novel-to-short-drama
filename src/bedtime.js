@@ -354,7 +354,12 @@ function syncBedStorySelect(){
     var o = document.createElement('option'); o.value = x.id;
     var label = (x.theme || x.title || '未命名故事');
     if(x.title && x.title !== label) label = x.title + '（' + (x.theme || '') + '）';
-    o.textContent = label; sel.appendChild(o);
+    /* v2.68：下拉项限长——标题再长也不能把 select 撑破容器；完整标题留在 title 供悬停查看。
+       value 仍是故事 id，截断不影响切换/选中逻辑。 */
+    var full = String(label || '未命名故事'), chars = Array.from(full), MAX = 18;
+    o.textContent = chars.length > MAX ? chars.slice(0, MAX).join('') + '…' : full;
+    if(chars.length > MAX) o.title = full;
+    sel.appendChild(o);
   });
   sel.value = cur;
 }
@@ -1667,10 +1672,10 @@ function buildBedtimeShell(){
   var root = document.createElement('div');
   root.className = 'bed-wrap';
   root.innerHTML =
-    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px;flex-wrap:wrap">'
+    '<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin:0 0 10px;flex-wrap:wrap;min-width:0">'
     + '  <span style="font-size:20px">🌙 儿童睡前故事生成器</span>'
-    + '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'
-    + '    <label style="font-size:13px;color:var(--tx2)">编辑故事：<select id="bed-story-select" style="padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></select></label>'
+    + '  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0;max-width:100%">'
+    + '    <label style="display:flex;align-items:center;font-size:13px;color:var(--tx2);min-width:0;max-width:100%">编辑故事：<select id="bed-story-select" style="flex:0 1 auto;min-width:0;max-width:100%;box-sizing:border-box;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></select></label>'
     + '    <button id="bed-story-new" class="bed-btn" style="padding:6px 10px">＋ 新建</button>'
     + '    <button id="bed-story-del" class="bed-btn" style="padding:6px 10px">🗑 删除</button>'
     + '  </div>'
