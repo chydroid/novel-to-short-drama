@@ -1644,11 +1644,12 @@ function askConfirm(msg, okText, danger){
 /* v2.20：自绘输入弹窗——原生 window.prompt 和 confirm 一样会被 iframe 沙箱静默拦截，
    而「存为预设 / 另存套餐」这类命名操作必须收一个字符串。确定返回 trim 后的名称（空则视为取消），
    取消返回 null；回车等同「确定」。 */
-function askInput(msg, defVal, okText, allowEmpty){
+/* v2.70：title / placeholder 可选，默认文案保持不变——重画修改意见等场景可换专用文案 */
+function askInput(msg, defVal, okText, allowEmpty, title, placeholder){
   return new Promise(function(resolve){
-    $('dlgTitle').textContent = '请输入名称';
+    $('dlgTitle').textContent = title || '请输入名称';
     $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' +
-      '<input class="inp" id="dlgInput" style="width:100%" placeholder="给个名字，方便以后一眼认出" value="' + esc(defVal || '') + '">';
+      '<input class="inp" id="dlgInput" style="width:100%" placeholder="' + esc(placeholder || '给个名字，方便以后一眼认出') + '" value="' + esc(defVal || '') + '">';
     var yes = $('dlgYes');
     yes.textContent = okText || '保存';
     yes.className = 'btn';
@@ -12439,7 +12440,8 @@ function renderBedtime(){
     rg.disabled = !!p._imgRunning;
     /* v2.69：先收修改意见（可留空直接确定），确认后才重画；取消不消耗配额 */
     rg.onclick = function(){
-      askInput('重画第 ' + (i + 1) + ' 页插画。可填写修改意见（留空则按原提示词重画）：', '', '开始重画', true)
+      askInput('第 ' + (i + 1) + ' 页插画将重新生成；留空确定则按原提示词重画。', '', '开始重画', true,
+        '输入你的修改意见', '例如：把小熊的衣服改成红色，画风保持不变')
         .then(function(note){
           if(note === null) return;   /* 取消：不重画 */
           regenBedtimeImage(i, note);

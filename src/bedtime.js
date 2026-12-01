@@ -2056,7 +2056,8 @@ function renderBedtime(){
     rg.disabled = !!p._imgRunning;
     /* v2.69：先收修改意见（可留空直接确定），确认后才重画；取消不消耗配额 */
     rg.onclick = function(){
-      askInput('重画第 ' + (i + 1) + ' 页插画。可填写修改意见（留空则按原提示词重画）：', '', '开始重画', true)
+      askInput('第 ' + (i + 1) + ' 页插画将重新生成；留空确定则按原提示词重画。', '', '开始重画', true,
+        '输入你的修改意见', '例如：把小熊的衣服改成红色，画风保持不变')
         .then(function(note){
           if(note === null) return;   /* 取消：不重画 */
           regenBedtimeImage(i, note);
