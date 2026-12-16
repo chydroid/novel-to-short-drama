@@ -1624,7 +1624,7 @@ function closestAct(el){
 }
 
 /* ---- 自绘确认弹窗：资料库页面在 iframe 沙箱里，原生 confirm 会被静默拦截 ---- */
-var _dlgResolve = null, _dlgInput = false, _dlgAllowEmpty = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传 */
+var _dlgResolve = null, _dlgInput = false, _dlgAllowEmpty = false, _dlgMultiline = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传；v2.74：_dlgMultiline = 回车当换行不当确定 */
 function askConfirm(msg, okText, danger){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = danger ? '危险操作' : '请确认';
@@ -1645,11 +1645,14 @@ function askConfirm(msg, okText, danger){
    而「存为预设 / 另存套餐」这类命名操作必须收一个字符串。确定返回 trim 后的名称（空则视为取消），
    取消返回 null；回车等同「确定」。 */
 /* v2.70：title / placeholder 可选，默认文案保持不变——重画修改意见等场景可换专用文案 */
-function askInput(msg, defVal, okText, allowEmpty, title, placeholder){
+function askInput(msg, defVal, okText, allowEmpty, title, placeholder, multiline){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = title || '请输入名称';
-    $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' +
-      '<input class="inp" id="dlgInput" style="width:100%" placeholder="' + esc(placeholder || '给个名字，方便以后一眼认出') + '" value="' + esc(defVal || '') + '">';
+    /* v2.74：multiline 用 textarea 承载多行文本（如逐页旁白），单行沿用原 input 不碰老调用点 */
+    var field = multiline
+      ? '<textarea class="inp" id="dlgInput" rows="6" style="width:100%;resize:vertical;line-height:1.6" placeholder="' + esc(placeholder || '') + '">' + esc(defVal || '') + '</textarea>'
+      : '<input class="inp" id="dlgInput" style="width:100%" placeholder="' + esc(placeholder || '给个名字，方便以后一眼认出') + '" value="' + esc(defVal || '') + '">';
+    $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' + field;
     var yes = $('dlgYes');
     yes.textContent = okText || '保存';
     yes.className = 'btn';
@@ -1659,8 +1662,9 @@ function askInput(msg, defVal, okText, allowEmpty, title, placeholder){
     $('dlgMask').classList.add('on');
     _dlgInput = true;
     _dlgAllowEmpty = !!allowEmpty;
+    _dlgMultiline = !!multiline;
     _dlgResolve = resolve;
-    setTimeout(function(){ var el = $('dlgInput'); if(el){ el.focus(); el.select(); } }, 30);
+    setTimeout(function(){ var el = $('dlgInput'); if(el){ el.focus(); if(!multiline) el.select(); } }, 30);
   });
 }
 function closeDlg(v){
@@ -1669,6 +1673,7 @@ function closeDlg(v){
   if($('dlgNo')) $('dlgNo').style.display = '';
   var inputMode = _dlgInput; _dlgInput = false;
   var allowEmpty = _dlgAllowEmpty; _dlgAllowEmpty = false;
+  _dlgMultiline = false;
   var r = _dlgResolve; _dlgResolve = null;
   if(!r) return;
   if(inputMode){
@@ -9997,7 +10002,8 @@ function bind(){
   $('dlgMask').addEventListener('click', function(){ closeDlg(false); });
   /* v2.20：输入框弹窗（askInput）里回车 = 确定；只对输入模式生效，免得影响普通确认框 */
   $('dialog').addEventListener('keydown', function(e){
-    if(e.key === 'Enter' && _dlgInput){ e.preventDefault(); closeDlg(true); }
+    /* v2.74：多行编辑时回车=换行，不触发确定（整页文字要能换行） */
+    if(e.key === 'Enter' && _dlgInput && !_dlgMultiline){ e.preventDefault(); closeDlg(true); }
   });
   /* v2.52：Esc 关掉「最上层」那个浮层。原来只有确认框和成片播放器响应，
      设置抽屉 / 剧目管理 / 字幕编辑都只能去找关闭按钮。按层级从上往下判定。 */
@@ -11387,6 +11393,22 @@ function regenBedtimeAudio(i){
     toast('第 ' + (i + 1) + ' 页旁白生成失败：' + p.audErr);
   });
 }
+/* v2.74：双击卡片文字编辑该页旁白——多行弹窗预填 p.text，保存写回并落盘，取消不改。
+ * 切故事后不写回旧档；文字改动只影响旁白，已生成的音频/插画不自动重做（各有独立按钮）。 */
+function editBedPageText(i){
+  var bt = state.bedtime, myId = bt.id, p = bt.pages[i];
+  if(!p){ toast('页面不存在'); return; }
+  askInput('修改第 ' + (i + 1) + ' 页旁白文字。保存后立即生效；取消则不改动。注意：文字改动不会重做已生成的音频或插画。',
+    p.text || '', '保存文字', false, '编辑第 ' + (i + 1) + ' 页文字', '输入这一页的旁白文字', true)
+    .then(function(val){
+      if(val === null) return;                 /* 取消或留空：不改动 */
+      if(state.bedtimeId !== myId) return;     /* 切故事后不写回旧档 */
+      p.text = val;
+      bt.status = '第 ' + (i + 1) + ' 页文字已修改';
+      renderBedtime();                         /* 内部会 saveBedtime 落盘 */
+      toast('第 ' + (i + 1) + ' 页文字已保存');
+    });
+}
 /* -------- Agnes V2.0 音画同步短视频（原生带同步语音+口型） -------- */
 function bedtimeVoiceDesc(){
   var v = (state.bedtime.voice || '温柔女声');
@@ -12456,6 +12478,9 @@ function renderBedtime(){
     if(p.imgErr) card.style.borderColor = 'var(--err-line)';               /* 失败页红框标出，一眼可见 */
     var img = document.createElement('img'); img.className = 'bed-card-img'; img.src = p.imgURL || demoImage(i, p.text, bt.artStyle); img.alt = '第 ' + (i + 1) + ' 页';
     var txt = document.createElement('div'); txt.className = 'bed-card-txt'; txt.textContent = (i + 1) + '. ' + (p.text || '');
+    /* v2.74：双击文字编辑该页旁白 */
+    txt.title = '双击修改这一页文字'; txt.style.cursor = 'text';
+    txt.ondblclick = function(){ editBedPageText(i); };
     /* 插画失败/缺失提示：刷新后依然能看到是哪一页失败、为什么（imgErr 已随故事落盘） */
     if(p.imgErr){
       var er = document.createElement('div');

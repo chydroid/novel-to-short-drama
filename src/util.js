@@ -172,7 +172,7 @@ function closestAct(el){
 }
 
 /* ---- 自绘确认弹窗：资料库页面在 iframe 沙箱里，原生 confirm 会被静默拦截 ---- */
-var _dlgResolve = null, _dlgInput = false, _dlgAllowEmpty = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传 */
+var _dlgResolve = null, _dlgInput = false, _dlgAllowEmpty = false, _dlgMultiline = false;   /* v2.20：_dlgInput = 确定按钮要把输入框内容回传；v2.74：_dlgMultiline = 回车当换行不当确定 */
 function askConfirm(msg, okText, danger){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = danger ? '危险操作' : '请确认';
@@ -193,11 +193,14 @@ function askConfirm(msg, okText, danger){
    而「存为预设 / 另存套餐」这类命名操作必须收一个字符串。确定返回 trim 后的名称（空则视为取消），
    取消返回 null；回车等同「确定」。 */
 /* v2.70：title / placeholder 可选，默认文案保持不变——重画修改意见等场景可换专用文案 */
-function askInput(msg, defVal, okText, allowEmpty, title, placeholder){
+function askInput(msg, defVal, okText, allowEmpty, title, placeholder, multiline){
   return new Promise(function(resolve){
     $('dlgTitle').textContent = title || '请输入名称';
-    $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' +
-      '<input class="inp" id="dlgInput" style="width:100%" placeholder="' + esc(placeholder || '给个名字，方便以后一眼认出') + '" value="' + esc(defVal || '') + '">';
+    /* v2.74：multiline 用 textarea 承载多行文本（如逐页旁白），单行沿用原 input 不碰老调用点 */
+    var field = multiline
+      ? '<textarea class="inp" id="dlgInput" rows="6" style="width:100%;resize:vertical;line-height:1.6" placeholder="' + esc(placeholder || '') + '">' + esc(defVal || '') + '</textarea>'
+      : '<input class="inp" id="dlgInput" style="width:100%" placeholder="' + esc(placeholder || '给个名字，方便以后一眼认出') + '" value="' + esc(defVal || '') + '">';
+    $('dlgMsg').innerHTML = '<div style="margin-bottom:8px;color:var(--tx2);line-height:1.5">' + esc(msg) + '</div>' + field;
     var yes = $('dlgYes');
     yes.textContent = okText || '保存';
     yes.className = 'btn';
@@ -207,8 +210,9 @@ function askInput(msg, defVal, okText, allowEmpty, title, placeholder){
     $('dlgMask').classList.add('on');
     _dlgInput = true;
     _dlgAllowEmpty = !!allowEmpty;
+    _dlgMultiline = !!multiline;
     _dlgResolve = resolve;
-    setTimeout(function(){ var el = $('dlgInput'); if(el){ el.focus(); el.select(); } }, 30);
+    setTimeout(function(){ var el = $('dlgInput'); if(el){ el.focus(); if(!multiline) el.select(); } }, 30);
   });
 }
 function closeDlg(v){
@@ -217,6 +221,7 @@ function closeDlg(v){
   if($('dlgNo')) $('dlgNo').style.display = '';
   var inputMode = _dlgInput; _dlgInput = false;
   var allowEmpty = _dlgAllowEmpty; _dlgAllowEmpty = false;
+  _dlgMultiline = false;
   var r = _dlgResolve; _dlgResolve = null;
   if(!r) return;
   if(inputMode){

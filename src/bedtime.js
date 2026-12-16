@@ -1003,6 +1003,22 @@ function regenBedtimeAudio(i){
     toast('第 ' + (i + 1) + ' 页旁白生成失败：' + p.audErr);
   });
 }
+/* v2.74：双击卡片文字编辑该页旁白——多行弹窗预填 p.text，保存写回并落盘，取消不改。
+ * 切故事后不写回旧档；文字改动只影响旁白，已生成的音频/插画不自动重做（各有独立按钮）。 */
+function editBedPageText(i){
+  var bt = state.bedtime, myId = bt.id, p = bt.pages[i];
+  if(!p){ toast('页面不存在'); return; }
+  askInput('修改第 ' + (i + 1) + ' 页旁白文字。保存后立即生效；取消则不改动。注意：文字改动不会重做已生成的音频或插画。',
+    p.text || '', '保存文字', false, '编辑第 ' + (i + 1) + ' 页文字', '输入这一页的旁白文字', true)
+    .then(function(val){
+      if(val === null) return;                 /* 取消或留空：不改动 */
+      if(state.bedtimeId !== myId) return;     /* 切故事后不写回旧档 */
+      p.text = val;
+      bt.status = '第 ' + (i + 1) + ' 页文字已修改';
+      renderBedtime();                         /* 内部会 saveBedtime 落盘 */
+      toast('第 ' + (i + 1) + ' 页文字已保存');
+    });
+}
 /* -------- Agnes V2.0 音画同步短视频（原生带同步语音+口型） -------- */
 function bedtimeVoiceDesc(){
   var v = (state.bedtime.voice || '温柔女声');
@@ -2072,6 +2088,9 @@ function renderBedtime(){
     if(p.imgErr) card.style.borderColor = 'var(--err-line)';               /* 失败页红框标出，一眼可见 */
     var img = document.createElement('img'); img.className = 'bed-card-img'; img.src = p.imgURL || demoImage(i, p.text, bt.artStyle); img.alt = '第 ' + (i + 1) + ' 页';
     var txt = document.createElement('div'); txt.className = 'bed-card-txt'; txt.textContent = (i + 1) + '. ' + (p.text || '');
+    /* v2.74：双击文字编辑该页旁白 */
+    txt.title = '双击修改这一页文字'; txt.style.cursor = 'text';
+    txt.ondblclick = function(){ editBedPageText(i); };
     /* 插画失败/缺失提示：刷新后依然能看到是哪一页失败、为什么（imgErr 已随故事落盘） */
     if(p.imgErr){
       var er = document.createElement('div');

@@ -528,7 +528,8 @@ function bind(){
   $('dlgMask').addEventListener('click', function(){ closeDlg(false); });
   /* v2.20：输入框弹窗（askInput）里回车 = 确定；只对输入模式生效，免得影响普通确认框 */
   $('dialog').addEventListener('keydown', function(e){
-    if(e.key === 'Enter' && _dlgInput){ e.preventDefault(); closeDlg(true); }
+    /* v2.74：多行编辑时回车=换行，不触发确定（整页文字要能换行） */
+    if(e.key === 'Enter' && _dlgInput && !_dlgMultiline){ e.preventDefault(); closeDlg(true); }
   });
   /* v2.52：Esc 关掉「最上层」那个浮层。原来只有确认框和成片播放器响应，
      设置抽屉 / 剧目管理 / 字幕编辑都只能去找关闭按钮。按层级从上往下判定。 */
