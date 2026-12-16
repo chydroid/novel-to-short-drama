@@ -976,6 +976,33 @@ function genBedtimeAudioAll(){
   };
   run(0);
 }
+/* v2.73：单页音频生成/重试——某一页旁白失败（或尚未生成）时只重做这一页，不动其它页。
+ * 与单页重画插画同款：运行锁 p._audRunning（不持久化，加载时天然复位），切故事后不写回旧档。 */
+function regenBedtimeAudio(i){
+  var bt = state.bedtime, myId = bt.id, p = bt.pages[i];
+  if(!p){ toast('页面不存在'); return; }
+  if(p._audRunning){ toast('这一页音频生成中，请稍候…'); return; }
+  if(!cfg.ttsKey){ toast('未配置 TTS Key，无法生成旁白音频'); return; }
+  if(guardBudget()) return;
+  bt.demo = false;
+  p._audRunning = true; p.audErr = '';
+  bt.status = '正在生成第 ' + (i + 1) + ' 页旁白…'; renderBedtime();
+  var mime = (cfg.ttsFormat === 'wav') ? 'audio/wav' : 'audio/mpeg';
+  genBedtimeAudio(p).then(function(res){
+    p._audRunning = false;
+    if(state.bedtimeId !== myId) return;
+    if(res.b64){ audSave(bedAudKey(i), res.b64, mime, 0); p.audB64 = res.b64; p.audMime = mime; p.audURL = audUrl(bedAudKey(i)); p.audRemote = false; }
+    else if(res.url){ p.audURL = res.url; p.audRemote = true; }
+    p.audErr = '';
+    bt.status = '第 ' + (i + 1) + ' 页旁白已生成'; renderBedtime(); toast('第 ' + (i + 1) + ' 页旁白已生成');
+  }).catch(function(e){
+    p._audRunning = false;
+    if(state.bedtimeId !== myId) return;
+    console.error(e); p.audErr = guessCorsMsg(e);
+    bt.status = '第 ' + (i + 1) + ' 页旁白生成失败（' + p.audErr + '）'; renderBedtime();
+    toast('第 ' + (i + 1) + ' 页旁白生成失败：' + p.audErr);
+  });
+}
 /* -------- Agnes V2.0 音画同步短视频（原生带同步语音+口型） -------- */
 function bedtimeVoiceDesc(){
   var v = (state.bedtime.voice || '温柔女声');
@@ -2054,8 +2081,13 @@ function renderBedtime(){
     }
     var aud = document.createElement('div'); aud.className = 'bed-card-aud';
     if(p.audURL){ var a = document.createElement('audio'); a.controls = true; a.src = p.audURL; a.style.width = '100%'; aud.appendChild(a); }
-    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr : '（未生成音频）'; aud.style.color = 'var(--tx3)'; aud.style.fontSize = '12px'; }
+    else { aud.textContent = p.audErr ? '音频失败：' + p.audErr + '（点下方「🔊 生成音频」重试）' : '（未生成音频，可点下方「🔊 生成音频」）'; aud.style.color = 'var(--tx3)'; aud.style.fontSize = '12px'; }
     var dl = document.createElement('button'); dl.textContent = '下载音频'; dl.onclick = function(){ downloadPageAudio(i); };
+    /* v2.73：单页音频生成/重试——失败页可只重做这一页音频 */
+    var au = document.createElement('button');
+    au.textContent = p._audRunning ? '🔊 生成中…' : (p.audURL ? '🔊 重生成音频' : '🔊 生成音频');
+    au.disabled = !!p._audRunning;
+    au.onclick = function(){ regenBedtimeAudio(i); };
     /* v2.59：单页重画——对某一幅插画不满意（或上次失败）时只重做这一页，不动其它页 */
     var rg = document.createElement('button');
     rg.textContent = p._imgRunning ? '↻ 重画中…' : '↻ 重画插画';
@@ -2069,7 +2101,7 @@ function renderBedtime(){
           regenBedtimeImage(i, note);
         });
     };
-    card.appendChild(img); card.appendChild(txt); card.appendChild(aud); card.appendChild(dl); card.appendChild(rg);
+    card.appendChild(img); card.appendChild(txt); card.appendChild(aud); card.appendChild(dl); card.appendChild(au); card.appendChild(rg);
     pg.appendChild(card);
   });
   /* 插画生成进行中：禁用批量按钮，避免起第二条链抢写同一批页面 */
