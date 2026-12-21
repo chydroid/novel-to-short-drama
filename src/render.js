@@ -535,6 +535,7 @@ function fillSettings(){
   if($('cf_subBold')) $('cf_subBold').checked = !!cfg.subBold;
   if($('cf_subBg')) $('cf_subBg').checked = !!cfg.subBg;
   if($('cf_svSubMode')) $('cf_svSubMode').value = cfg.svSubMode || 'full';
+  if($('cf_svMaxSec')) $('cf_svMaxSec').value = String(Math.max(5, Math.min(12, num(cfg.svMaxSec) || 12)));
   if($('cf_bgmVol')) $('cf_bgmVol').value = num(cfg.bgmVol);
   if($('cf_bgmFade')) $('cf_bgmFade').value = num(cfg.bgmFade);
   if($('cf_costImg')) $('cf_costImg').value = num(cfg.costImg);
@@ -618,6 +619,7 @@ function readSettings(){
   if($('cf_subBold')) cfg.subBold = !!($('cf_subBold').checked);
   if($('cf_subBg')) cfg.subBg = !!($('cf_subBg').checked);
   if($('cf_svSubMode')) cfg.svSubMode = $('cf_svSubMode').value;
+  if($('cf_svMaxSec')) cfg.svMaxSec = Math.max(5, Math.min(12, num($('cf_svMaxSec').value) || 12));
   if($('cf_bgmVol')) cfg.bgmVol = Math.min(1, Math.max(0, num($('cf_bgmVol').value)));
   if($('cf_bgmFade')) cfg.bgmFade = Math.min(10, Math.max(0, num($('cf_bgmFade').value)));
   if($('cf_costImg')) cfg.costImg = Math.max(0, num($('cf_costImg').value));

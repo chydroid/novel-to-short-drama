@@ -75,7 +75,10 @@ var DEFAULT_CFG = {
      没记住的类型回落「硬性组默认展开」，所以不配也不会错。 */
   healthOpen:{},
   /* v2.75: short-video subtitle mode: full=every sentence / brief=one punchy line / none=no subtitles */
-  svSubMode:'full'
+  svSubMode:'full',
+  /* v2.76：短文成片每镜时长上限（秒）。agnes-video-2.5-flash 硬能力 4-12s，故取 5-12；
+     AI 自动拆镜与秒数 clamp 都读此值，避免模型拒绝超长片段。 */
+  svMaxSec:12
 };
 function loadCfg(){
   cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));

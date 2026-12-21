@@ -15,7 +15,7 @@ function newSvWorkObj(text){
   return {
     id:'sv_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e6).toString(36),
     title:'', text:text || '', subMode:'', ratio:'9:16', style:'自然讲述', voice:'',
-    shotsN:8, seconds:6,
+    shotsN:0, seconds:0,
     shots:[], sig:'', status:'idle', demo:false,
     _cur:0, _playing:false, _moviePlaying:false, videoStatus:'',
     _genVidRunning:false, _genAudRunning:false, _splitting:false, _exporting:false
@@ -95,8 +95,8 @@ function saveSvWork(w){
   if(!hasData){ var ex = null; try{ ex = localStorage.getItem(svWorkKey(w.id)); }catch(e){} if(ex) return; }
   var payload = {
     id:w.id, title:w.title || '', text:w.text || '', subMode:w.subMode || '', ratio:w.ratio || '9:16',
-    style:w.style || '自然讲述', voice:w.voice || '', shotsN:Math.max(2, Math.min(24, num(w.shotsN) || 8)),
-    seconds:svClampSec(num(w.seconds) || 6), sig:w.sig || '', status:w.status || '',
+    style:w.style || '自然讲述', voice:w.voice || '', shotsN:svShotNOf(w),
+    seconds:svSecOf(w), sig:w.sig || '', status:w.status || '',
     shots:(w.shots || []).map(function(s){
       var o = {
         no:s.no, scene:s.scene || '', prompt:s.prompt || '', camera:s.camera || '',
@@ -116,15 +116,32 @@ function saveSvWork(w){
   state.shortvidList = list; svListSave(list);
 }
 function saveShortVideo(){ if(!svReady) return; if(!state.shortvid || !state.shortvid.id) return; saveSvWork(state.shortvid); }
-function svClampSec(s){ return Math.min(12, Math.max(5, Math.round(num(s) || 6))); }
+/* v2.76 自动模式：镜头数/每镜秒数为 0 时交给 AI 决定。
+ * 上限取视频模型硬能力：agnes-video-2.5-flash 支持 4-12s，故 5-12；设置里可调，默认 12。 */
+function svMaxSecOf(){ return Math.max(5, Math.min(12, num(cfg.svMaxSec) || 12)); }
+function svShotNOf(w){ var v = num(w && w.shotsN); return v > 0 ? Math.max(2, Math.min(24, Math.round(v))) : 0; }
+function svSecOf(w){ var v = num(w && w.seconds); return v > 0 ? svClampSec(v) : 0; }
+/* 自动镜头数：中文朗读约 4.5 字/秒，每镜约 45 字 → 约 10 秒；再 clamp 到 2-24 */
+function svAutoN(text){
+  var t = String(text || '').replace(/\s+/g, ''); if(!t) return 6;
+  return Math.max(2, Math.min(24, Math.ceil(Array.from(t).length / 45)));
+}
+/* 自动每镜秒数：按该镜平均分到的字数估算，clamp 到 5-上限 */
+function svAutoSec(text, n, maxSec){
+  var t = String(text || '').replace(/\s+/g, '');
+  var per = Math.ceil(Array.from(t).length / Math.max(1, num(n) || 1));
+  var sec = Math.round(per / 4.5);
+  return Math.max(5, Math.min(maxSec || svMaxSecOf(), sec || 6));
+}
+function svClampSec(s){ return Math.min(svMaxSecOf(), Math.max(5, Math.round(num(s) || 6))); }
 function populateSvInputs(w){
   w = w || state.shortvid || {};
   if($('sv-text')) $('sv-text').value = w.text || '';
   if($('sv-style')) $('sv-style').value = w.style || '自然讲述';
   if($('sv-ratio')) $('sv-ratio').value = w.ratio || '9:16';
   if($('sv-submode')) $('sv-submode').value = svCurSubMode();
-  if($('sv-n')) $('sv-n').value = String(Math.max(2, Math.min(24, num(w.shotsN) || 8)));
-  if($('sv-sec')) $('sv-sec').value = String(svClampSec(num(w.seconds) || 6));
+  if($('sv-n')) $('sv-n').value = String(svShotNOf(w));
+  if($('sv-sec')) $('sv-sec').value = String(svSecOf(w));
 }
 function syncSvOpts(){
   var w = state.shortvid;
@@ -132,8 +149,8 @@ function syncSvOpts(){
   if($('sv-style')) w.style = $('sv-style').value;
   if($('sv-ratio')) w.ratio = $('sv-ratio').value;
   if($('sv-submode')) w.subMode = $('sv-submode').value;
-  if($('sv-n')) w.shotsN = Math.max(2, Math.min(24, num($('sv-n').value) || 8));
-  if($('sv-sec')) w.seconds = svClampSec(num($('sv-sec').value) || 6);
+  if($('sv-n')) w.shotsN = svShotNOf({ shotsN:$('sv-n').value });
+  if($('sv-sec')) w.seconds = svSecOf({ seconds:$('sv-sec').value });
 }
 /* 字幕档：作品内可覆盖，缺省走设置抽屉的全局默认 */
 function svCurSubMode(){
@@ -209,25 +226,33 @@ function svDemoImage(i, shot){
 }
 
 /* -------- ① 自动拆镜 -------- */
-function svSplitSys(n, sec){
+function svSplitSys(n, sec, maxSec){
+  maxSec = maxSec || svMaxSecOf();
+  var countRule = n
+    ? '请把用户给的短文拆成 ' + n + ' 个镜头'
+    : '请通读用户给的短文，根据篇幅与叙事节奏自行决定拆成几个镜头（2-24 个；短文短就少分、长就多分，一个完整句子不要拆到两个镜头里）';
+  var secRule = sec
+    ? '每镜约 ' + sec + ' 秒'
+    : '每镜秒数由你按这一镜旁白的长短自行决定（旁白越长给越多秒）';
   return '你是一位短视频导演，擅长把一篇短文改写成适合今日头条 / 小红书竖屏平台的短视频分镜。'
-    + '请把用户给的短文拆成 ' + n + ' 个镜头，每镜约 ' + sec + ' 秒（可在 5-12 秒之间按节奏增减）。'
+    + countRule + '，' + secRule + '（范围 5-' + maxSec + ' 秒，任何一镜都不得超过 ' + maxSec + ' 秒）。'
     + '【画面】scene 与 prompt 用中文写构图、动作、环境、光影与氛围（prompt 写成可直接给图像模型的画面描述）；画面中不要出现任何文字；'
     + '【运镜】camera 只能从「固定、缓推、拉远、横摇、横移、跟拍、升降、环绕、手持」中选一个；'
-    + '【旁白】narration 写这一镜对应的旁白（用短文原文或轻微口语化润色，1-2 句，读起来自然）；'
+    + '【旁白】narration 写这一镜对应的旁白（用短文原文或轻微口语化润色，1-2 句，读起来自然，长度控制在 ' + maxSec + ' 秒能读完）；'
     + '【精简短字幕】brief 写一句 ≤12 字的爆款短字幕，概括本镜看点（短、有钩子、能独立成句）；'
-    + 'seconds 填 5 到 12 之间的整数；'
+    + 'seconds 填 5 到 ' + maxSec + ' 之间的整数；'
     + '只输出严格 JSON 数组，不要解释文字，不要代码块围栏。格式：'
     + '[{"shot":1,"scene":"清晨的城市街道，阳光斜照","prompt":"清晨的城市街道，阳光斜照在路面上，行人稀疏","camera":"缓推","narration":"清晨的第一缕阳光，照进了这座城市。","brief":"清晨，城市苏醒","seconds":6}]';
 }
-function svDemoShots(text, n){
+function svDemoShots(text, n, sec){
   var src = String(text || '').replace(/\s+/g, ' ').trim();
   var segs = src.split(/(?<=[。！？；\n!?;])/).map(function(s){ return s.trim(); }).filter(Boolean);
   var out = [];
   for(var i = 0; i < n; i++){
     var t = segs.length ? segs[i % segs.length] : ('第 ' + (i + 1) + ' 段内容');
+    var est = Math.round(Array.from(t).length / 4.5);
     out.push({ shot:i + 1, scene:t.slice(0, 40), prompt:t.slice(0, 60), camera:'缓推',
-      narration:t, brief:Array.from(t).slice(0, 12).join(''), seconds:6 });
+      narration:t, brief:Array.from(t).slice(0, 12).join(''), seconds:svClampSec(est || sec || 6) });
   }
   return out;
 }
@@ -236,13 +261,13 @@ function svSplitShots(force){
   if(!String(w.text || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
   if(w._splitting){ toast('正在拆镜，请稍候…'); return Promise.resolve(false); }
   if(w.shots.length && !force && !confirm('重新拆镜会清空现有分镜与已生成的配音 / 视频，确定？')) return Promise.resolve(false);
-  var n = Math.max(2, Math.min(24, num(w.shotsN) || 8));
-  var sec = svClampSec(num(w.seconds) || 6);
+  var n = svShotNOf(w), sec = svSecOf(w), maxSec = svMaxSecOf();
   /* 无文本 Key：走演示拆镜（按句号切分原文），便于离线验证全链路 */
   if(!cfg.textBase || !cfg.textKey){
     w.demo = true;
-    applySvShots(svDemoShots(w.text, n), w);
-    w.status = '演示拆镜完成（' + w.shots.length + ' 镜，未配置文本模型 Key）— 可继续预览字幕与配音效果';
+    var dn = n || svAutoN(w.text), ds = sec || svAutoSec(w.text, dn, maxSec);
+    applySvShots(svDemoShots(w.text, dn, ds), w);
+    w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）— 可继续预览字幕与配音效果';
     renderShortVideo();
     toast('未配置文本模型 Key，使用演示拆镜');
     return Promise.resolve(true);
@@ -251,7 +276,7 @@ function svSplitShots(force){
   w.status = '正在按短文拆分镜头…'; renderShortVideo();
   return apiPost(cfg.textBase.replace(/\/+$/, '') + '/chat/completions', cfg.textKey, {
     model:cfg.textModel, temperature:0.7,
-    messages:[{ role:'system', content:svSplitSys(n, sec) }, { role:'user', content:String(w.text).slice(0, 20000) }]
+    messages:[{ role:'system', content:svSplitSys(n, sec, maxSec) }, { role:'user', content:String(w.text).slice(0, 20000) }]
   }).then(function(r){
     var j = parseJsonSafe(r.text);
     var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
@@ -286,7 +311,11 @@ function applySvShots(arr, w){
   });
   w.sig = svStorySig();
   w.title = w.title || (Array.from(String(w.text || '').trim()).slice(0, 16).join('') || '未命名作品');
-  w.status = '已拆分 ' + w.shots.length + ' 个镜头（字幕档：' + svSubModeName(svCurSubMode()) + '）— 点 ② 生成配音与字幕';
+  var autoBits = [];
+  if(!svShotNOf(w)) autoBits.push('镜头数 AI 自动');
+  if(!svSecOf(w)) autoBits.push('每镜时长 AI 自动（上限 ' + svMaxSecOf() + 's）');
+  w.status = '已拆分 ' + w.shots.length + ' 个镜头（字幕档：' + svSubModeName(svCurSubMode())
+    + (autoBits.length ? '；' + autoBits.join('、') : '') + '）— 点 ② 生成配音与字幕';
   saveSvWork(w); renderShortVideo();
   toast('拆镜完成：' + w.shots.length + ' 个镜头');
 }
@@ -915,6 +944,9 @@ function svSeek(v){
 
 /* -------- UI 骨架 -------- */
 function buildShortVideoShell(){
+  var nOpts = '<option value="0">自动（AI 决定）</option>', sOpts = '<option value="0">自动（AI 决定）</option>';
+  for(var _ni = 2; _ni <= 24; _ni++) nOpts += '<option value="' + _ni + '">' + _ni + ' 镜</option>';
+  for(var _si = 5; _si <= 12; _si++) sOpts += '<option value="' + _si + '">' + _si + ' 秒</option>';
   var root = document.createElement('div');
   root.className = 'sv-wrap';
   root.innerHTML =
@@ -932,8 +964,8 @@ function buildShortVideoShell(){
     + '    <textarea id="sv-text" rows="9" placeholder="例如：清晨，一座刚刚苏醒的城市……" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></textarea>'
     + '  </div>'
     + '  <div style="flex:1 1 280px;min-width:240px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start">'
-    + '    <label style="font-size:13px;color:var(--tx2)">镜头数<input id="sv-n" type="number" min="2" max="24" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
-    + '    <label style="font-size:13px;color:var(--tx2)">每镜秒数(5-12)<input id="sv-sec" type="number" min="5" max="12" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">镜头数<select id="sv-n" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)">' + nOpts + '</select></label>'
+    + '    <label style="font-size:13px;color:var(--tx2)">每镜秒数<select id="sv-sec" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)">' + sOpts + '</select></label>'
     + '    <label style="font-size:13px;color:var(--tx2)">画面比例<select id="sv-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="9:16" selected>9:16 竖屏（头条 / 小红书）</option><option value="3:4">3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option></select></label>'
     + '    <label style="font-size:13px;color:var(--tx2)">字幕档<select id="sv-submode" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="full">完整逐句（配合同步）</option><option value="brief">精简短句（爆款字幕）</option><option value="none">无字幕</option></select></label>'
     + '    <label style="grid-column:1 / -1;font-size:13px;color:var(--tx2)">讲述风格<select id="sv-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>自然讲述</option><option>沉稳大气</option><option>轻快活泼</option><option>情感治愈</option><option>悬念紧张</option></select></label>'
@@ -1052,8 +1084,15 @@ function renderShortVideo(){
   var sm = $('sv-submode');
   if(sm && document.activeElement !== sm) sm.value = svCurSubMode();
   var gn = $('sv-n'), gs = $('sv-sec');
-  if(gn && document.activeElement !== gn) gn.value = String(Math.max(2, Math.min(24, num(w.shotsN) || 8)));
-  if(gs && document.activeElement !== gs) gs.value = String(svClampSec(num(w.seconds) || 6));
+  if(gn && document.activeElement !== gn) gn.value = String(svShotNOf(w));
+  if(gs){
+    var mxSec = svMaxSecOf();
+    for(var _q = 0; _q < gs.options.length; _q++){
+      var _ov = num(gs.options[_q].value);
+      gs.options[_q].disabled = _ov > 0 && _ov > mxSec;
+    }
+    if(document.activeElement !== gs) gs.value = String(svSecOf(w));
+  }
   var bA = $('sv-audio'), bV = $('sv-video'), bE = $('sv-export');
   if(bA) bA.disabled = !!w._genAudRunning;
   if(bV) bV.disabled = !!w._genVidRunning || !!w._splitting;
