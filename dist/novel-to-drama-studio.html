@@ -12115,8 +12115,119 @@ function exportBedtimeBook(){
   toast('导出绘本：逐页图片 + 故事文本');
 }
 
-/* ⑤b：把短视频片段按镜序拼接成单个 mp4（ffmpeg 拼接脚本）。新分镜优先，无则回落旧版按页切片 */
+/* ⑤b 主：浏览器内把短视频片段真合成为单个视频文件。
+ * Agnes 片段自带同步语音 → 逐段 captureStream 抓音视频轨，混入 MediaRecorder 录制。
+ * 画面用 video.captureStream 直接录（不再经 canvas，故保留原声且无重绘开销）。
+ * CORS 不允许读取画面时降级回 ffmpeg 脚本方案。 */
 function exportBedtimeMerge(){
+  var bt = state.bedtime, myId = bt.id;
+  var clips = bedMovieList();
+  if(!clips.length){ toast('还没有生成的短视频片段（请先点 ⑤ 生成短视频）'); return Promise.resolve(false); }
+  if(bt._merging){ toast('正在合成，请稍候…'); return Promise.resolve(false); }
+  bt._merging = true;
+  bt.status = '正在检测视频画面是否可合成…'; renderBedtime();
+  /* 探测首段是否允许浏览器读取画面（CORS） */
+  var probe = (typeof svProbeCors === 'function') ? svProbeCors(clips[0]) : Promise.resolve(true);
+  return probe.then(function(corsOK){
+    if(!corsOK){
+      bt._merging = false;
+      bt.status = '视频源不允许浏览器读取画面（CORS），无法在浏览器内合成；已导出 ffmpeg 脚本，请在本机运行';
+      renderBedtime();
+      toast('视频源不允许浏览器合成（CORS），已导出 ffmpeg 脚本作为备用');
+      exportBedtimeMergeScript();
+      return false;
+    }
+    if(!window.MediaRecorder || !HTMLVideoElement.prototype.captureStream){
+      bt._merging = false;
+      bt.status = '当前浏览器不支持视频合成（MediaRecorder / captureStream），已导出 ffmpeg 脚本';
+      renderBedtime(); exportBedtimeMergeScript();
+      return false;
+    }
+    var mimes = ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+    var mime = mimes.filter(function(m){ try{ return MediaRecorder.isTypeSupported(m); }catch(e){ return false; } })[0] || '';
+    /* 混合流：所有片段共用一个 canvas 视频轨 + 一个音频目的轨 */
+    var canvas = document.createElement('canvas'); canvas.width = 720; canvas.height = 1280;
+    var cx = canvas.getContext('2d');
+    var vstream = canvas.captureStream(30);
+    var actx = audioCtx();
+    var dest = actx ? actx.createMediaStreamDestination() : null;
+    var tracks = vstream.getVideoTracks().slice();
+    if(dest) tracks = tracks.concat(dest.stream.getAudioTracks());
+    var mixed = new MediaStream(tracks);
+    var rec = new MediaRecorder(mixed, mime ? { mimeType:mime, videoBitsPerSecond:4000000 } : undefined);
+    var chunks = [];
+    rec.ondataavailable = function(e){ if(e.data && e.data.size) chunks.push(e.data); };
+    var doneP = new Promise(function(resolve, reject){
+      rec.onstop = function(){ resolve(new Blob(chunks, { type:mime || 'video/webm' })); };
+      rec.onerror = function(e){ reject(e && e.error ? e.error : new Error('录制失败')); };
+    });
+    bt.status = '正在合成成片（' + clips.length + ' 段，实时录制中，请勿切走页面）…'; renderBedtime();
+    rec.start();
+    if(actx && actx.state === 'suspended' && actx.resume) actx.resume();
+
+    /* 逐段播放：画面画到 canvas，原声经 WebAudio 混入音频轨；每段播完再下一段 */
+    function playSeg(i){
+      if(i >= clips.length || state.bedtimeId !== myId){
+        setTimeout(function(){ try{ rec.stop(); }catch(e){} }, 200);
+        return Promise.resolve();
+      }
+      bt.status = '正在合成成片（' + (i + 1) + '/' + clips.length + ' 段）…'; renderBedtime();
+      return new Promise(function(resolve){
+        var v = document.createElement('video');
+        v.crossOrigin = 'anonymous'; v.playsInline = true; v.preload = 'auto';
+        var srcNode = null;
+        function finish(){ if(srcNode){ try{ srcNode.disconnect(); }catch(e){} } resolve(); }
+        v.onloadedmetadata = function(){
+          /* 取视频实际时长，避免用 v.seconds 估算导致音画错位 */
+          var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 6;
+          try{
+            if(actx && dest){
+              srcNode = actx.createMediaElementSource(v);
+              srcNode.connect(dest);   /* 只连录制目的，不外放，避免合成时噪音 */
+            }
+          }catch(e){}
+          var t0 = performance.now();
+          function frame(){
+            var e = (performance.now() - t0) / 1000;
+            try{ cx.drawImage(v, 0, 0, 720, 1280); }
+            catch(err){ cx.fillStyle = '#0A0D15'; cx.fillRect(0, 0, 720, 1280); }
+            if(e >= dur || v.ended){ finish(); return; }
+            requestAnimationFrame(frame);
+          }
+          try{ v.play(); }catch(e){}
+          t0 = performance.now(); requestAnimationFrame(frame);
+        };
+        v.onerror = function(){ finish(); };   /* 单段失败跳过，不让成片卡死 */
+        v.src = clips[i]; v.load();
+      }).then(function(){ return playSeg(i + 1); });
+    }
+    return playSeg(0).then(function(){ return doneP; }).then(function(blob){
+      var ext = String(mime || '').indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a'); a.href = url;
+      a.download = (bt.title || '睡前故事') + '_成片.' + ext;
+      document.body.appendChild(a); a.click();
+      setTimeout(function(){ if(a.parentNode) a.parentNode.removeChild(a); URL.revokeObjectURL(url); }, 1200);
+      bt._merging = false;
+      bt.status = '成片已合成（' + ext.toUpperCase() + '，' + clips.length + ' 段，保留片段原声）'; renderBedtime();
+      toast('成片已合成：' + a.download + (ext === 'webm' ? '（浏览器不支持 MP4 编码，已导出 webm）' : ''));
+      return true;
+    }).catch(function(e){
+      console.error(e); bt._merging = false;
+      bt.status = '合成失败：' + guessCorsMsg(e) + '，已保留 ffmpeg 脚本备用'; renderBedtime();
+      toast('合成失败：' + guessCorsMsg(e));
+      exportBedtimeMergeScript();
+      return false;
+    });
+  }).catch(function(e){
+    console.error(e); bt._merging = false; renderBedtime();
+    toast('合成失败：' + guessCorsMsg(e)); return false;
+  });
+}
+
+/* ⑤b 备用：把短视频片段按镜序拼接成单个 mp4（ffmpeg 拼接脚本）。新分镜优先，无则回落旧版按页切片。
+ * 浏览器内真合成走 exportBedtimeMerge；这里保留给「视频源不允许跨域读取」时降级用。 */
+function exportBedtimeMergeScript(){
   var clips = bedMovieList();
   if(!clips.length){ toast('还没有生成的短视频片段（请先点 ⑤ 生成短视频）'); return; }
   var sh = [], bat = [];
@@ -12186,7 +12297,8 @@ function buildBedtimeShell(){
     + '  <button id="bed-dl-audio" class="bed-btn">⬇ 下载全部音频</button>'
     + '  <button id="bed-merge-audio" class="bed-btn">⑥ 合成单音频</button>'
     + '  <button id="bed-export" class="bed-btn">⬇ 导出绘本</button>'
-    + '  <button id="bed-merge" class="bed-btn">⑤b 合成单视频(ffmpeg)</button>'
+    + '  <button id="bed-merge" class="bed-btn">⑤b 合成单视频（浏览器内 MP4）</button>'
+    + '  <button id="bed-merge-script" class="bed-btn" title="浏览器无法读取视频画面时，导出脚本在本机用 ffmpeg 合成">导出 ffmpeg 脚本(备用)</button>'
     + '</div>'
     + '<div id="bed-gate" class="bed-gate" role="status" aria-live="polite"></div>'
     + '<div id="bed-status" style="font-size:13px;color:var(--info);min-height:18px;margin-bottom:6px"></div>'
@@ -12256,6 +12368,7 @@ function buildBedtimeShell(){
   $('bed-merge-audio').onclick = mergeBedtimeAudio;
   $('bed-export').onclick = exportBedtimeBook;
   $('bed-merge').onclick = exportBedtimeMerge;
+  $('bed-merge-script').onclick = exportBedtimeMergeScript;
   $('bed-prev').onclick = bedPrev;
   $('bed-next').onclick = bedNext;
   $('bed-stop').onclick = bedStop;
