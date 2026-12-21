@@ -13051,10 +13051,13 @@ function svAdaptSys(){
   return '你是资深短视频编导，擅长把一篇普通短文改写成适合今日头条 / 小红书竖屏短视频的口播稿。'
     + '请先在心里读懂原文的主题、信息与情绪，再改写，要求：'
     + '【口语化】把书面语、长句、复杂从句改成能朗读出来的短句，读起来自然顺口；'
-    + '【钩子】先判断题材，再从三种钩子里选最贴合的一种（只选一种，不要堆叠）：'
-    + '悬念式——适合悬疑/奇闻/揭秘/反转题材，开头埋下悬念、留白吊胃口；'
-    + '反问式——适合观点/知识/情感共鸣题材，开头抛出一个直击痛点的问题；'
-    + '冲突式——适合故事/人物/矛盾/励志题材，开头直接亮出对立或反差；'
+    + '【钩子】先按下面的判别规则判断题材，再从三种钩子里选最贴合的一种（只选一种，不要堆叠）：'
+    + '判别规则·悬念式：原文含悬疑/神秘/失踪/秘密/真相/揭秘/离奇/意外/反转等，或情节留白、吊人胃口；'
+    + '判别规则·反问式：原文含为什么/难道/是否/该不该/有没有等疑问词，或属观点/知识/情感共鸣类且无明显情节冲突；'
+    + '判别规则·冲突式：原文含冲突/矛盾/对立/争吵/失败/困境/不甘/反抗/但是/然而等，或有人物对抗、两难抉择、强烈反差；'
+    + '悬念式写法：开头埋下悬念、留白吊胃口；'
+    + '反问式写法：开头抛出一个直击痛点的问题；'
+    + '冲突式写法：开头直接亮出对立或反差，可参考多种写法——「一边是…一边是…」两难式、「所有人都劝他…可他偏要…」反抗式、「平静表面下暗流涌动，直到…」爆发式、「一个要…一个死死拦着…」对峙式，也可自拟其他写法；'
     + '钩子必须贴合本篇具体内容，不要套用通用模板，能在 3 秒内抓住观众；'
     + '【节奏】按「场景—冲突—结果—观点」推进，句子短、有停顿感，适合配字幕；'
     + '【画面感】多写能拍出画面的具体描写，少写抽象议论；'
@@ -13069,9 +13072,20 @@ function svHookKind(text){
   if(/为什么|难道|是否|真的吗|凭什么|如何|怎样|该不该|值得吗|有没有|想过|其实|所谓|究竟/.test(s)) return 'question';
   return 'question'; /* 无明显题材时反问式最通用 */
 }
-function svDemoHook(kind){
+/* v2.84：冲突式开头多种写法，按文本签名确定性选取——同一原文每次改编结果一致 */
+var svConflictHooks = [
+  '一边是退无可退的困境，一边是绝不回头的执念，故事从这里开始。',
+  '所有人都劝他放弃，可他偏要在这条路上走到黑——对峙，才刚刚开始。',
+  '平静的表面下早已暗流涌动，直到那一刻，藏着的矛盾彻底摊开了。',
+  '一个要往前冲，一个死死拦在面前，谁也不肯让步的局面，就这么来了。'
+];
+function svDemoHook(kind, seed){
   if(kind === 'suspense') return '有件事一直没人敢说，直到今天，真相终于藏不住了。';
-  if(kind === 'conflict') return '一边是退无可退的困境，一边是绝不回头的执念，故事从这里开始。';
+  if(kind === 'conflict'){
+    var sig = svSigOf(seed || '').split(':')[1];
+    var n = parseInt(sig, 36) || 0;
+    return svConflictHooks[n % svConflictHooks.length];
+  }
   return '你有没有想过，那些最平常的日子，其实藏着最容易忽略的答案？';
 }
 /* 演示模式（无文本 Key）：规则化改编——拆短句、按题材选钩子与收尾，保证离线可验证全链路 */
@@ -13080,7 +13094,7 @@ function svDemoAdapt(text){
   if(!src) return '';
   var segs = src.split(/(?<=[。！？；\n!?;])/).map(function(x){ return x.trim(); }).filter(Boolean);
   var body = segs.map(function(x){ return x.replace(/[；;]$/, '。'); }).join('\n');
-  return svDemoHook(svHookKind(src)) + '\n' + body + '\n看到最后，你会明白这背后真正的原因。';
+  return svDemoHook(svHookKind(src), src) + '\n' + body + '\n看到最后，你会明白这背后真正的原因。';
 }
 /* 生成改编稿：有 Key 调 LLM，无 Key 走演示规则。结果写入 w.adapted 并可编辑。 */
 function svAdaptContent(){
@@ -13102,8 +13116,10 @@ function svAdaptContent(){
     model:cfg.textModel, temperature:0.7, max_tokens:3000,
     messages:[{ role:'system', content:svAdaptSys() }, { role:'user', content:String(w.text).slice(0, 20000) }]
   }).then(function(r){
-    var content = r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content;
-    if(!content) throw new Error('改编结果为空');
+    /* v2.85：apiPost 返回 {status,text,headers}，须先 parseJsonSafe(r.text)，不能直接读 r.choices */
+    var j = parseJsonSafe(r && r.text);
+    var content = j && j.choices && j.choices[0] && (j.choices[0].message && j.choices[0].message.content || j.choices[0].text);
+    if(r && r.status >= 400 || !content) throw new Error('改编结果为空（HTTP ' + ((r && r.status) || '?') + '）');
     var text = String(content).replace(/^```[a-zA-Z]*\n?/, '').replace(/```$/, '').trim();
     if(text.length < 20) throw new Error('改编结果过短');
     if(state.shortvidId !== myId){ w._adapting = false; return false; }

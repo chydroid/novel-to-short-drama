@@ -2,6 +2,22 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.85] - 2026-12-21
+
+> **修复「改编失败，改编结果为空」：有文本 Key 时改编调用读错了返回字段，无法解析 LLM 结果。**
+
+### Fixed
+- `svAdaptContent` 直接读 `r.choices[0].message.content`，但项目 `apiPost` 返回的是 `{status, text, headers}`（text 为原始 JSON 字符串）——该字段恒为 undefined，必然报「改编结果为空」。改为 `parseJsonSafe(r.text)` 后再取 choices，与全项目其它 LLM 调用保持一致；同时兼容 `choices[0].text`，并把 HTTP 状态写进错误提示便于排查。
+- 新增运行时回归 `_test_adapt_runtime.js`：用真实 `{status,text:JSON字符串}` 结构驱动 `svAdaptContent`，验证成功路径（含去代码围栏、adaptSig）+ 空结果/HTTP 400 的失败路径。此前专项桩只返回 `{status:200,text:'{}'}`，从未覆盖真实解析链路，故漏检。
+
+## [v2.84] - 2026-12-21
+
+> **冲突式钩子给多种写法示范；三种题材的判别规则写进改编提示词，让 AI 判得更准。**
+
+### Changed
+- 改编提示词【钩子】新增明确的题材判别规则（悬念式 / 反问式 / 冲突式各列关键词与情境特征），并给出冲突式的多种写法示范：两难式 / 反抗式 / 爆发式 / 对峙式。
+- 演示模式冲突式钩子由 1 种扩为 4 种写法，`svDemoHook(kind, seed)` 用 `svSigOf(seed)` 取模确定性选取——同一原文每次改编结果一致，不同原文可拿到不同写法。
+
 ## [v2.83] - 2026-12-21
 
 > **拆镜前 AI 改编的「钩子」改为按题材智能选择：悬念式 / 反问式 / 冲突式，不再套用单一通用模板。**
