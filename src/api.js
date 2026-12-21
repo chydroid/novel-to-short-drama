@@ -1029,7 +1029,7 @@ function startPoll(id){
     if(!s || !s['任务ID']){ stopPoll(id); return; }
     tries++;
     if(tries > 240){ stopPoll(id); patchShot(id, { 视频状态:'失败', 错误信息:'轮询超时（超过 12 分钟）', 更新时间:nowStr() }); return; }
-    apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(s['任务ID']) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(s['任务ID']) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
       .then(function(r){
         /* 查询接口本身报错（鉴权/参数/未找到）：ak() 每次轮换 Key，故给几次重试，仍不过再判失败 */
         if(r.status >= 400){

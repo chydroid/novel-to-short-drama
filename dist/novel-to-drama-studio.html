@@ -1812,6 +1812,27 @@ function loadCfg(){
     if(raw){ var o = JSON.parse(raw); for(var k in o){ if(k in cfg) cfg[k] = o[k]; } }
   }catch(e){}
 }
+/* v2.86：查询根地址必须与提交根地址(agnesBase)同源。
+   官方架构：agnesBase 带 /v1（提交 POST /v1/videos），查询根不带 /v1（GET /agnesapi）——
+   两者是同一服务的两个端点。老配置里 agnesQuery 缺省值是国际站 apihub.agnes-ai.com，
+   一旦用户把 agnesBase 改到中国站 apihub.agnes-ai.cn，提交在中国站成功、查询却跑去
+   国际站，任务不互通 → HTTP 404（「视频失败：查询失败（HTTP 404）」的根因）。
+   规则：agnesQuery 与 agnesBase 不同源（含缺省/空/相对路径）时，一律以 agnesBase 去掉
+   末尾 /v1 为准；同源时保留用户显式配置。 */
+function agnesQueryRoot(){
+  function abs(u){
+    var s = String(u || '').trim().replace(/\/+$/,'');
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+  var baseRoot = abs(cfg.agnesBase).replace(/\/v1$/i,'');
+  var q = abs(cfg.agnesQuery);
+  try{
+    if(baseRoot && new URL(baseRoot).origin){
+      if(!q || new URL(q).origin !== new URL(baseRoot).origin) return baseRoot;
+    }
+  }catch(e){}
+  return q || baseRoot || abs(DEFAULT_CFG.agnesQuery) || 'https://apihub.agnes-ai.com';
+}
 function saveCfg(){
   /* v2.55：原来裸 setItem + 静默 catch——配额写满时设置全部静默丢失（刷新后 Key、
      提示词前缀、筛选视图、风格套餐全回到默认）。改走 lsSet：先腾挪可再生配音缓存再试，
@@ -4492,7 +4513,7 @@ function startPoll(id){
     if(!s || !s['任务ID']){ stopPoll(id); return; }
     tries++;
     if(tries > 240){ stopPoll(id); patchShot(id, { 视频状态:'失败', 错误信息:'轮询超时（超过 12 分钟）', 更新时间:nowStr() }); return; }
-    apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(s['任务ID']) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(s['任务ID']) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
       .then(function(r){
         /* 查询接口本身报错（鉴权/参数/未找到）：ak() 每次轮换 Key，故给几次重试，仍不过再判失败 */
         if(r.status >= 400){
@@ -9499,7 +9520,7 @@ function testAgnes(){
   box.className = 'result show'; box.textContent = '测试中…';
   readSettings();
   if(!hasAgnesKey()){ box.className='result show bad'; box.textContent='请先填 Agnes API Key'; return; }
-  var url = cfg.agnesQuery + '/agnesapi?video_id=__connect_test__&model_name=agnes-video-2.5-flash';
+  var url = agnesQueryRoot() + '/agnesapi?video_id=__connect_test__&model_name=agnes-video-2.5-flash';
   apiGet(url, ak()).then(function(r){
     var j = parseJsonSafe(r.text);
     if(r.status === 401 || r.status === 403){
@@ -11485,7 +11506,7 @@ function pollAgnesClip(videoId){
     var tick = function(){
       tries++;
       if(tries > 240){ reject(new Error('轮询超时（超过 12 分钟）。视频任务可能仍在后台生成，请稍后重试或查询，不要立即重复提交')); return; }
-      apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(videoId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+      apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
         .then(function(r){
           var j = parseJsonSafe(r.text), st = pickStatus(j);
           if(st === 'completed' || st === 'succeeded' || st === 'success'){
@@ -11778,7 +11799,7 @@ function pollBedVshot(i){
     if(!cur || !cur.taskId){ stopBedVshotPoll(i); return; }
     tries++;
     if(tries > 240){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '轮询超时（超过 12 分钟）'; renderBedtime(); return; }
-    apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(cur.taskId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(cur.taskId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
       .then(function(r){
         if(state.bedtimeId !== myId){ stopBedVshotPoll(i); return; }
         if(r.status >= 400){
@@ -13611,7 +13632,7 @@ function svPollVideo(videoId){
     function tick(){
       tries++;
       if(tries > 240){ reject(new Error('轮询超时（超过 12 分钟）。视频任务可能仍在后台生成，请不要立即重复提交')); return; }
-      apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(videoId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+      apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
         .then(function(r){
           var j = parseJsonSafe(r.text), st = pickStatus(j);
           if(st === 'completed' || st === 'succeeded' || st === 'success'){
@@ -13642,7 +13663,7 @@ function pollSvShot(i){
     if(!cur || !cur.taskId){ stopSvPoll(i); return; }
     tries++;
     if(tries > 240){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '轮询超时（超过 12 分钟）'; renderShortVideo(); return; }
-    apiGet(cfg.agnesQuery + '/agnesapi?video_id=' + encodeURIComponent(cur.taskId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(cur.taskId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
       .then(function(r){
         if(state.shortvidId !== myId){ stopSvPoll(i); return; }
         if(r.status >= 400){

@@ -87,6 +87,27 @@ function loadCfg(){
     if(raw){ var o = JSON.parse(raw); for(var k in o){ if(k in cfg) cfg[k] = o[k]; } }
   }catch(e){}
 }
+/* v2.86：查询根地址必须与提交根地址(agnesBase)同源。
+   官方架构：agnesBase 带 /v1（提交 POST /v1/videos），查询根不带 /v1（GET /agnesapi）——
+   两者是同一服务的两个端点。老配置里 agnesQuery 缺省值是国际站 apihub.agnes-ai.com，
+   一旦用户把 agnesBase 改到中国站 apihub.agnes-ai.cn，提交在中国站成功、查询却跑去
+   国际站，任务不互通 → HTTP 404（「视频失败：查询失败（HTTP 404）」的根因）。
+   规则：agnesQuery 与 agnesBase 不同源（含缺省/空/相对路径）时，一律以 agnesBase 去掉
+   末尾 /v1 为准；同源时保留用户显式配置。 */
+function agnesQueryRoot(){
+  function abs(u){
+    var s = String(u || '').trim().replace(/\/+$/,'');
+    return /^https?:\/\//i.test(s) ? s : '';
+  }
+  var baseRoot = abs(cfg.agnesBase).replace(/\/v1$/i,'');
+  var q = abs(cfg.agnesQuery);
+  try{
+    if(baseRoot && new URL(baseRoot).origin){
+      if(!q || new URL(q).origin !== new URL(baseRoot).origin) return baseRoot;
+    }
+  }catch(e){}
+  return q || baseRoot || abs(DEFAULT_CFG.agnesQuery) || 'https://apihub.agnes-ai.com';
+}
 function saveCfg(){
   /* v2.55：原来裸 setItem + 静默 catch——配额写满时设置全部静默丢失（刷新后 Key、
      提示词前缀、筛选视图、风格套餐全回到默认）。改走 lsSet：先腾挪可再生配音缓存再试，
