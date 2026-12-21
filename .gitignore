@@ -16,6 +16,10 @@ _*/
 *.env
 *.local
 
+# 本机服务器配置 / 部署占位（非项目源码）
+.user.ini
+404.html
+
 # 日志与系统文件
 *.log
 .DS_Store

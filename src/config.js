@@ -73,7 +73,9 @@ var DEFAULT_CFG = {
   bundleStatus:'all',
   /* v2.29：healthOpen = 体检明细里各问题类型分组的展开状态 { 问题类型: true/false }。
      没记住的类型回落「硬性组默认展开」，所以不配也不会错。 */
-  healthOpen:{}
+  healthOpen:{},
+  /* v2.75: short-video subtitle mode: full=every sentence / brief=one punchy line / none=no subtitles */
+  svSubMode:'full'
 };
 function loadCfg(){
   cfg = JSON.parse(JSON.stringify(DEFAULT_CFG));

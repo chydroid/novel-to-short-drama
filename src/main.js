@@ -162,6 +162,7 @@ function bind(){
       case 'projnew': openNewProjDlg(); break;
       case 'newproj-drama': newProjAs('drama'); break;
       case 'newproj-bedtime': newProjAs('bedtime'); break;
+      case 'newproj-shortvideo': newProjAs('shortvideo'); break;
       case 'newproj-close': closeNewProjDlg(); break;
       case 'projswitch': { var sp = t.getAttribute('data-pid'); if(sp) switchProject(sp); closeProjMgr(); break; }
       case 'projrename': { var rp = t.getAttribute('data-pid'); if(rp) askInput('重命名剧目', projName(rp) || '剧目').then(function(n){ if(n) renameProject(rp, n); }); break; }
@@ -618,30 +619,39 @@ function currentProjectKind(){ var p = (state.projects||[]).filter(function(x){ 
 /* v2.61：按当前剧目类型隔离「平台框架」UI——睡前故事平台不显示短剧专用的
  * 今天要处理卡片 / ①-④ 步骤 tab / 底部导航，标题也换成对应平台名；
  * 短剧平台则不显示睡前故事视图（原有逻辑）。两平台经头部剧目下拉互相切换。 */
-function syncPlatformChrome(isBed){
-  var tc = $('todayCard'); if(tc) tc.style.display = isBed ? 'none' : '';
-  document.querySelectorAll('.tabs').forEach(function(el){ el.style.display = isBed ? 'none' : ''; });
-  document.querySelectorAll('.mtabs').forEach(function(el){ el.style.display = isBed ? 'none' : ''; });
+function projKindLabel(p){
+  if(!p) return '';
+  return p.kind === 'bedtime' ? ' · 睡前故事' : (p.kind === 'shortvideo' ? ' · 短文成片' : '');
+}
+function syncPlatformChrome(kind){
+  kind = kind || currentProjectKind();
+  var plain = (kind === 'drama');
+  var tc = $('todayCard'); if(tc) tc.style.display = plain ? '' : 'none';
+  document.querySelectorAll('.tabs').forEach(function(el){ el.style.display = plain ? '' : 'none'; });
+  document.querySelectorAll('.mtabs').forEach(function(el){ el.style.display = plain ? '' : 'none'; });
   var t = $('appTitle'), s = $('appSub');
-  if(t) t.textContent = isBed ? '睡前故事工作台' : '小说转短剧工作台';
-  if(s) s.textContent = isBed ? '主题 → 故事 → 绘本 → 音频 → 短视频' : '拆镜 → 生图 → 生视频 → 成片';
+  if(t) t.textContent = plain ? '小说转短剧工作台' : (kind === 'bedtime' ? '睡前故事工作台' : '短文成片工作台');
+  if(s) s.textContent = plain ? '拆镜 → 生图 → 生视频 → 成片' : (kind === 'bedtime' ? '主题 → 故事 → 绘本 → 音频 → 短视频' : '短文 → 自动拆镜 → 配音 → 字幕 → 短视频');
 }
 function setView(v){
   state.view = v;
-  var isBed = currentProjectKind() === 'bedtime';
+  var kind = currentProjectKind();
+  var isBed = kind === 'bedtime', isSv = kind === 'shortvideo';
   ['script','asset','gen','film'].forEach(function(k){ var el = $('v-'+k); if(el) el.style.display = (k === v ? '' : 'none'); });
   var bv = $('v-bedtime'); if(bv) bv.style.display = (isBed && v === 'bedtime') ? '' : 'none';
-  syncPlatformChrome(isBed);
+  var sv = $('v-shortvideo'); if(sv) sv.style.display = (isSv && v === 'shortvideo') ? '' : 'none';
+  syncPlatformChrome(kind);
   document.querySelectorAll('.tab').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); });
   document.querySelectorAll('.mtab').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-v') === v); });
   if(isBed && v === 'bedtime' && typeof renderBedtime === 'function') renderBedtime();
+  if(isSv && v === 'shortvideo' && typeof renderShortVideo === 'function') renderShortVideo();
   refreshAll();
 }
 function openNewProjDlg(){ $('newProjDlg').classList.add('on'); $('projMask').classList.add('on'); }
 function closeNewProjDlg(){ $('newProjDlg').classList.remove('on'); if(!$('projDlg').classList.contains('on')) $('projMask').classList.remove('on'); }
 function newProjAs(kind){
   closeNewProjDlg();
-  var label = kind === 'bedtime' ? '睡前故事' : '新剧目';
+  var label = kind === 'bedtime' ? '睡前故事' : (kind === 'shortvideo' ? '短文成片作品' : '新剧目');
   /* v2.59：预填名也先去重——输入框里直接给一个不重名的默认值，用户不改名也不会重名 */
   askInput('给' + label + '起个名字', uniqProjName(label)).then(function(n){
     if(!n) return;
@@ -759,7 +769,7 @@ function renderProjSel(){
      下拉里几项长得一模一样，用户会以为「列表没有更新」。 */
   sel.innerHTML = (state.projects || []).map(function(p){
     return '<option value="' + esc(p.id) + '"' + (p.id === state.pid ? ' selected' : '') + '>'
-      + esc(p.name) + (p.kind === 'bedtime' ? ' · 睡前故事' : '') + '</option>';
+      + esc(p.name) + projKindLabel(p) + '</option>';
   }).join('');
 }
 function renderProjDlg(){
@@ -767,7 +777,7 @@ function renderProjDlg(){
   box.innerHTML = (state.projects || []).map(function(p){
     var cur = p.id === state.pid;
     return '<div class="proj-row' + (cur ? ' cur' : '') + '">' +
-      '<div class="pinfo"><div class="pn">' + esc(p.name) + (p.kind === 'bedtime' ? ' · 睡前故事' : '') + '</div><div class="pt">创建于 ' + new Date(p.createdAt||Date.now()).toLocaleDateString() + '</div></div>' +
+      '<div class="pinfo"><div class="pn">' + esc(p.name) + projKindLabel(p) + '</div><div class="pt">创建于 ' + new Date(p.createdAt||Date.now()).toLocaleDateString() + '</div></div>' +
       '<button class="btn gh sm" data-act="projswitch" data-pid="' + esc(p.id) + '"' + (cur ? ' disabled' : '') + '>切换</button>' +
       '<button class="btn gh sm" data-act="projrename" data-pid="' + esc(p.id) + '">重命名</button>' +
       '<button class="btn sm danger" data-act="projdelete" data-pid="' + esc(p.id) + '"' + (state.projects.length <= 1 ? ' disabled' : '') + '>删除</button>' +
@@ -795,7 +805,7 @@ function createProject(name, opts){
   name = uniqProjName((name || '新剧目').trim() || '新剧目');   /* v2.59：重名自动加序号，下拉项可区分 */
   opts = opts || {};
   var id = 'prj_' + Date.now().toString(36) + Math.random().toString(36).slice(2,5);
-  state.projects.push({ id:id, name:name, kind:(opts.kind === 'bedtime' ? 'bedtime' : 'drama'), createdAt:Date.now(), updatedAt:Date.now() });
+  state.projects.push({ id:id, name:name, kind:(opts.kind === 'bedtime' || opts.kind === 'shortvideo') ? opts.kind : 'drama', createdAt:Date.now(), updatedAt:Date.now() });
   saveProjects();
   /* 新建剧目必然是空的：直接把当前剧目切成它，清空内存并拉一次空数据 */
   state.pid = id; saveProjects();
@@ -808,16 +818,18 @@ function createProject(name, opts){
   return loadShots().then(function(){ return loadAssets(); }).then(function(){
     restoreChapters(); loadUndo(); loadRedo(); refreshAll(); renderProjSel(); renderProjDlg();
     if((opts.kind || 'drama') === 'bedtime') ensureBedtime();   /* v2.63：新建睡前故事项目→初始化该项目的默认故事 */
+    if(opts.kind === 'shortvideo' && typeof ensureShortVideo === 'function') ensureShortVideo();   /* v2.75：新建短文成片项目→初始化该项目的默认作品 */
     toast('已创建并切换到「' + name + '」');   /* v2.59：明确反馈，避免用户以为没生效 */
     /* v2.61：无条件按新剧目类型切视图+同步平台框架——之前只有 bedtime 才 setView，
      * 从睡前故事平台新建短剧剧目时会停在睡前故事视图（两平台内容互串） */
-    setView((opts.kind || 'drama') === 'bedtime' ? 'bedtime' : 'script');
+    setView((opts.kind || 'drama') === 'bedtime' ? 'bedtime' : (opts.kind === 'shortvideo' ? 'shortvideo' : 'script'));
     return id;
   });
 }
 function switchProject(pid){
   if(!pid || pid === state.pid) return Promise.resolve();
-  try{ if(bedtimeReady && currentProjectKind() === 'bedtime') saveBedtime(); }catch(e){}   /* v2.63：仅当正离开睡前故事项目时才 flush（归属旧 pid）；离开短剧项目时 state.bedtime 是残留的睡前故事，不能误写进短剧命名空间 */
+  try{ if(bedtimeReady && currentProjectKind() === 'bedtime') saveBedtime(); }catch(e){}   /* v2.63：仅当正离开睡前故事项目时才 flush */
+  try{ if(svReady && currentProjectKind() === 'shortvideo') saveShortVideo(); }catch(e){}   /* v2.75：同理，离开短文成片项目时 flush 归属旧 pid 的作品 */
   state.pid = pid; saveProjects();
   state.shots = []; state.assets = []; state.chapters = []; state.undo = []; state.redo = [];
   resetProjUiState();                 /* v2.53：同上 */
@@ -828,7 +840,8 @@ function switchProject(pid){
   return loadShots().then(function(){ return loadAssets(); }).then(function(){
     restoreChapters(); loadUndo(); loadRedo(); refreshAll(); renderProjSel(); renderProjDlg();
     if(currentProjectKind() === 'bedtime') ensureBedtime();   /* v2.63：切到睡前故事项目→按 pid 载入该项目的故事集 */
-    setView(currentProjectKind() === 'bedtime' ? 'bedtime' : 'script');
+    if(currentProjectKind() === 'shortvideo' && typeof ensureShortVideo === 'function') ensureShortVideo();   /* v2.75：切到短文成片项目→按 pid 载入作品集 */
+    setView(currentProjectKind() === 'bedtime' ? 'bedtime' : (currentProjectKind() === 'shortvideo' ? 'shortvideo' : 'script'));
     return true;
   });
 }
@@ -863,12 +876,13 @@ function init(){
   initTheme();                       /* v2.62：同步主题开关文案（属性已由 head 里的引导脚本设好） */
   ensureProjects();                 /* v2.49：先确定当前剧目，再按 pid 命名空间加载数据 */
   ensureBedtime();                  /* v2.57：先恢复睡前故事（多故事索引 + 当前故事正文/音频），再渲染 */
+  if(typeof ensureShortVideo === 'function') ensureShortVideo();   /* v2.75：恢复短文成片作品集 */
   loadCfg();
   fillSettings();
   try{ $('novel').value = localStorage.getItem(pk('novel')) || ''; }catch(e){}
   bind();
   renderProjSel();                  /* v2.49：头部剧目下拉 */
-  syncPlatformChrome(currentProjectKind() === 'bedtime');   /* v2.61：首屏即按平台隔离框架 UI */
+  syncPlatformChrome(currentProjectKind());   /* v2.61：首屏即按平台隔离框架 UI */
   refreshAll();
   loadShots().then(function(){
     loadUndo();                        /* v2.31：镜头拉下来之后才能判断旧快照还作不作数 */
@@ -878,10 +892,12 @@ function init(){
     restoreChapters();          /* 用已保存的小说正文重切章节，恢复勾选与进度 */
     refreshAll();
     if(currentProjectKind() === 'bedtime') setView('bedtime');
+    if(currentProjectKind() === 'shortvideo') setView('shortvideo');
     if(!state.hasCloud) toast('当前是本地存储模式：数据只保存在这台设备的浏览器里');
     resetStuck();
     resumePolling();
-    resumeBedVshotPolls();   /* v2.60：恢复睡前故事短视频在途任务（有 taskId 且排队中/生成中 → 只恢复轮询） */
+    resumeBedVshotPolls();   /* v2.60：恢复睡前故事短视频在途任务 */
+    if(typeof resumeSvPolls === 'function') resumeSvPolls();   /* v2.75：恢复短文成片在途视频轮询 */
     seedDemoAuto();   /* 内部自行判断：已 seed 过或已有数据则只落标记，不再注入 */
     scanLipRiskQuiet();
     batchLeftTip();   /* v2.16：上次批量没跑完的话，打开页面就告诉用户还剩多少 */

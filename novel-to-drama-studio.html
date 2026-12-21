@@ -632,6 +632,11 @@ html[data-theme="dark"] .asset-body .nm,html[data-theme="dark"] .asset-body .ds,
         <span class="t">加睡前故事</span>
         <span class="d">主题 → 故事 / 绘本 / 单独音频 / 短视频（V2.0 音画同步）</span>
       </button>
+      <button class="np-card" data-act="newproj-shortvideo">
+        <span class="ic">📱</span>
+        <span class="t">加短文成片</span>
+        <span class="d">短文 → 自动拆镜 → 配音 → 字幕 → 竖屏短视频（可直接导出 MP4，适合头条 / 小红书）</span>
+      </button>
     </div>
   </div>
   <div class="dialog-ft">
@@ -896,6 +901,9 @@ html[data-theme="dark"] .asset-body .nm,html[data-theme="dark"] .asset-body .ds,
   <div style="height:24px" data-page-node-id="UsDpz2aijnPZ0x7CawrxZp"></div>
   <section id="v-bedtime" style="display:none">
   </section>
+
+  <section id="v-shortvideo" style="display:none">
+  </section>
 </main>
 
 <nav class="mtabs" data-page-node-id="MDnCDh3DQda5MQCZTHiACs">
@@ -1128,6 +1136,8 @@ html[data-theme="dark"] .asset-body .nm,html[data-theme="dark"] .asset-body .ds,
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2);margin-top:6px;cursor:pointer">
       <input type="checkbox" id="cf_subBg" style="width:18px;height:18px;flex:0 0 auto"><span>半透明黑底（背景乱时更好读，对标 MoneyPrinterTurbo 字幕底）</span>
     </label>
+    <div class="fld" style="margin-top:8px"><label>短文成片 · 字幕档（作品内可单独覆盖）</label>
+      <select class="inp" id="cf_svSubMode"><option value="full">完整逐句（每句旁白都上字幕，与配音逐句同步）</option><option value="brief">精简短句（每镜一条爆款短字幕）</option><option value="none">无字幕（只有配音与画面）</option></select></div>
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--tx2);margin-top:6px;cursor:pointer">
       <input type="checkbox" id="cf_srtCue" style="width:18px;height:18px;flex:0 0 auto"><span>逐句字幕（台词按说话人/断句拆成多条字幕，对白带「角色名：」前缀）</span>
     </label>
@@ -1463,5 +1473,6 @@ button .ic,.btn .ic{margin-right:2px}
 <script src="src/samples.js"></script>
 <script src="src/main.js"></script>
     <script src="src/bedtime.js"></script>
+    <script src="src/shortvideo.js"></script>
 </body>
 </html>
