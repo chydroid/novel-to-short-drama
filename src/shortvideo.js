@@ -351,12 +351,25 @@ function svSplitSys(n, sec, maxSec){
     + '【运镜】camera 只能从「固定、缓推、拉远、横摇、横移、跟拍、升降、环绕、手持」中选一个；'
     + '【旁白】narration 写这一镜对应的旁白（用短文原文或轻微口语化润色，1-2 句，读起来自然，长度控制在 ' + maxSec + ' 秒能读完）；'
     + '【精简短字幕】brief 写一句 ≤12 字的爆款短字幕，概括本镜看点（短、有钩子、能独立成句）；'
-    + '【角色】先通读全文识别 1-4 个出场角色，在返回对象顶层 characters 里给出每个角色的 name 与 desc（desc 是固定外观设定：年龄、性别、发型发色、五官、服装款式与配色，供后续生成角色定妆照，务必具体且全文统一）；'
+    + '【角色】先通读全文识别 1-4 个真正出场的角色，在返回对象顶层 characters 里给出每个角色的 name 与 desc（desc 是 20-60 字的固定外观设定，必须写清物种/年龄/性别、体型、发型发色、五官特点、服装款式与配色、标志性特征，供后续生成角色定妆照；同一角色全文必须完全一致，只出现一次的路人不要列入）；'
     + '每一镜的 cast 只列这一镜画面里真正出现的角色名（必须与 characters 里的 name 完全一致，不要用「主角」代称）；这一镜只有一个角色就只写一个，没出场的绝对不要写进去——系统会严格按 cast 决定这一镜画几个角色、用谁的定妆照作参考；cast 写空数组视为只有第一个角色。'
     + 'seconds 填 5 到 ' + maxSec + ' 之间的整数；'
     + '只输出严格 JSON 对象，不要解释文字，不要代码块围栏。格式：'
-    + '{"characters":[{"name":"小林","desc":"25 岁男性，短黑发，圆框眼镜，米色风衣"}],'
+    + '{"characters":[{"name":"小林","desc":"25 岁男性，中等身材，短黑发，圆框眼镜，浓眉，米色风衣配深蓝牛仔裤，标志性特征是左手腕的旧手表"}],'
     + '"shots":[{"shot":1,"scene":"清晨的城市街道，阳光斜照","prompt":"清晨的城市街道，小林走在路上，阳光斜照在路面上","camera":"缓推","narration":"清晨的第一缕阳光，照进了这座城市。","brief":"清晨，城市苏醒","cast":["小林"],"seconds":6}]}';
+}
+/* v2.81：演示模式（无文本 Key）按正文内容给主角生成更具体的外观描述。
+   尽量从名字附近语句抓线索，抓不到才回落通用模板——保证 ② 定妆照有可生成对象，
+   且用户可在角色卡片直接修改（与睡前故事一致）。 */
+function svDemoCharDesc(text, name){
+  var src = String(text || '').replace(/\s+/g, ' ');
+  var i = src.indexOf(String(name || ''));
+  var near = i >= 0 ? src.slice(Math.max(0, i - 24), i + 40) : '';
+  var clues = [], m;
+  var re = /(穿[着戴][^，。；]{1,12}|[红黄蓝绿白黑紫粉棕灰][色][^，。；]{0,8}|[长短][发裙][^，。；]{0,6}|[大小]眼睛|眼镜|帽子|围巾|扎[着][^，。；]{0,6})/g;
+  while((m = re.exec(near)) && clues.length < 3) clues.push(m[0]);
+  return String(name || '主角') + '，' + (clues.length ? clues.join('，') + '，' : '')
+    + '身形匀称，五官清晰，服装配色协调，有辨识度的标志性特征（演示描述，可在角色卡片修改）';
 }
 function svDemoShots(text, n, sec){
   var src = String(text || '').replace(/\s+/g, ' ').trim();
@@ -387,9 +400,9 @@ function svSplitShots(force){
     var demoNames = w.text.match(/[\u4e00-\u9fa5]{2,4}(?=说|道|走|笑|来到|看见)/g) || [];
     var seen = {}; var dc = [];
     for(var di=0; di<demoNames.length && dc.length<4; di++){ if(!seen[demoNames[di]]){ seen[demoNames[di]]=1; dc.push(demoNames[di]); } }
-    w.chars = dc.length ? dc.map(function(nm){ var c=newSvChar(nm); c.desc=nm+'，卡通形象，外形可爱，配色柔和'; return c; }) : [ newSvChar('主角') ];
+    w.chars = dc.length ? dc.map(function(nm){ var c=newSvChar(nm); c.desc=svDemoCharDesc(w.text, nm); return c; }) : [ newSvChar('主角') ];
     w.artStyle = w.artStyle || '写实电影感';
-    w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）— 下一步点 ② 生成角色定妆照';
+    w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）· 已按短文识别 ' + w.chars.length + ' 个角色（名字与描述可改）— 下一步点 ② 生成角色定妆照';
     renderShortVideo();
     toast('未配置文本模型 Key，使用演示拆镜');
     return Promise.resolve(true);
@@ -447,10 +460,10 @@ function applySvShots(arr, w){
   var autoBits = [];
   if(!svShotNOf(w)) autoBits.push('镜头数 AI 自动');
   if(!svSecOf(w)) autoBits.push('每镜时长 AI 自动（上限 ' + svMaxSecOf() + 's）');
-  w.status = '已拆分 ' + w.shots.length + ' 个镜头（字幕档：' + svSubModeName(svCurSubMode())
+  w.status = '已拆分 ' + w.shots.length + ' 个镜头 · AI 已识别 ' + svChars(w).length + ' 个角色（名字与外观描述可改）（字幕档：' + svSubModeName(svCurSubMode())
     + (autoBits.length ? '；' + autoBits.join('、') : '') + '）— 下一步点 ② 生成角色定妆照';
   saveSvWork(w); renderShortVideo();
-  toast('拆镜完成：' + w.shots.length + ' 个镜头');
+  toast('拆镜完成：' + w.shots.length + ' 个镜头，AI 识别 ' + svChars(w).length + ' 个角色（可修改）');
 }
 function svSubModeName(m){ return m === 'brief' ? '精简短句' : (m === 'none' ? '无字幕' : '完整逐句'); }
 
@@ -1343,9 +1356,12 @@ function buildShortVideoShell(){
       + '.sv-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:12px}'
       + '@keyframes svGateFlash{0%,100%{box-shadow:0 0 0 0 transparent}25%{box-shadow:0 0 0 4px var(--warn-line)}}'
       + '.sv-gate-flash{animation:svGateFlash .9s ease-in-out 2}'
-      + '.sv-char-chip{display:flex;flex-direction:column;gap:4px;width:96px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}'
-      + '.sv-char-chip img{width:100%;height:110px;object-fit:cover;border-radius:6px;background:#0A0D15}'
-      + '.sv-char-chip .nm{font-size:12px;color:var(--tx);text-align:center}';
+      + '.sv-char-chip{display:flex;flex-direction:column;gap:4px;width:164px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}'
+      + '.sv-char-chip img{width:100%;height:92px;object-fit:cover;border-radius:6px;background:#0A0D15}'
+      + '.sv-char-chip .nm-input{width:100%;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--tx);font-size:12px;text-align:center}'
+      + '.sv-char-chip .desc-input{width:100%;height:56px;resize:vertical;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--field);color:var(--tx2);font-size:11px;line-height:1.4}'
+      + '.sv-char-chip button{margin:0;padding:4px 6px;border:1px solid var(--main-line);border-radius:6px;background:var(--main-soft);color:var(--main);cursor:pointer;font-size:11px}'
+      + '.sv-char-tip{width:100%;font-size:12px;color:var(--info);margin-bottom:2px}';
     document.head.appendChild(st); box._styled = true;
   }
   populateSvInputs(state.shortvid || {});
@@ -1361,22 +1377,42 @@ function renderShortVideo(){
   var charsBox = $('sv-chars');
   if(charsBox){
     charsBox.innerHTML = '';
-    svChars(w).forEach(function(c, ci){
+    var cs0 = svChars(w), readyN = 0;
+    cs0.forEach(function(c){ if(c.refURL) readyN++; });
+    var tip = document.createElement('div'); tip.className = 'sv-char-tip';
+    tip.textContent = '🎭 角色由 AI 根据短文自动识别（' + cs0.length + '/4）· 名字与外观描述可直接修改'
+      + (readyN ? ' · ✓ ' + readyN + '/' + cs0.length + ' 已生成定妆照' : ' · ② 定妆照为插画与视频前置');
+    charsBox.appendChild(tip);
+    cs0.forEach(function(c, ci){
       var chip = document.createElement('div'); chip.className = 'sv-char-chip';
       var im = document.createElement('img');
       if(c.refURL){ im.src = c.refURL; im.alt = svCharName(c, ci); }
       else { im.src = svDemoSvg('待生成'); im.style.opacity = '.4'; }
       chip.appendChild(im);
-      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = svCharName(c, ci) + (c.refErr ? ' ⚠' : ''); chip.appendChild(nm);
-      var rb = document.createElement('button'); rb.textContent = c.refURL ? '↻ 重画' : '＋ 生成';
+      var nm = document.createElement('input'); nm.className = 'nm-input';
+      nm.value = String(c.name || ''); nm.placeholder = '角色名';
+      nm.title = '角色名（AI 生成，可修改，改后需重画定妆照）';
+      nm.onchange = function(){ c.name = this.value; saveSvWork(w); toast('角色名已更新，重画定妆照后生效'); };
+      chip.appendChild(nm);
+      var ds = document.createElement('textarea'); ds.className = 'desc-input';
+      ds.value = String(c.desc || ''); ds.placeholder = '外观描述（AI 生成，可修改）';
+      ds.title = '生图前的外观描述（AI 生成，可修改，改后需重画定妆照）';
+      ds.onchange = function(){ c.desc = this.value; saveSvWork(w); toast('外观描述已更新，重画定妆照后生效'); };
+      chip.appendChild(ds);
+      var rb = document.createElement('button'); rb.textContent = c.refURL ? '↻ 重画' : '＋ 生成定妆照';
       rb.disabled = !!w._charRefRunning;
       rb.onclick = function(){ svGenCharRefs(ci); };
       chip.appendChild(rb);
-      if(c.desc){ var ds = document.createElement('div'); ds.className = 'cue'; ds.style.fontSize = '10px'; ds.textContent = c.desc.slice(0, 24); chip.appendChild(ds); }
+      if(c.refErr){ var er = document.createElement('div'); er.className = 'cue'; er.style.color = 'var(--err-tx)'; er.textContent = '失败：' + c.refErr; chip.appendChild(er); }
+      if(cs0.length > 1){
+        var db = document.createElement('button'); db.textContent = '✕ 删除'; db.style.color = 'var(--err-tx)';
+        db.onclick = function(){ if(!confirm('删除角色「' + svCharName(c, ci) + '」？其定妆照将作废。')) return; w.chars.splice(ci, 1); saveSvWork(w); renderShortVideo(); toast('已删除角色'); };
+        chip.appendChild(db);
+      }
       charsBox.appendChild(chip);
     });
-    var addb = document.createElement('button'); addb.textContent = '＋ 加角色';
-    addb.onclick = function(){ if(svChars(w).length >= 4){ toast('最多 4 个角色'); return; } w.chars.push(newSvChar('主角' + (svChars(w).length + 1))); w.chars[w.chars.length-1].desc = ''; saveSvWork(w); renderShortVideo(); };
+    var addb = document.createElement('button'); addb.textContent = '＋ 加角色（' + cs0.length + '/4）';
+    addb.onclick = function(){ if(svChars(w).length >= 4){ toast('最多 4 个角色'); return; } var nc = newSvChar('主角' + (svChars(w).length + 1)); nc.desc = '新增角色，请在此填写外观描述（物种/年龄/性别/体型/发型发色/五官/服装配色/标志特征）'; w.chars.push(nc); saveSvWork(w); renderShortVideo(); toast('已添加角色，请填写外观描述'); };
     charsBox.appendChild(addb);
   }
   var grid = $('sv-shots');
