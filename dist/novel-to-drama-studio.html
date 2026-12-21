@@ -12707,7 +12707,7 @@ function initShortVideoState(){
 function newSvWorkObj(text){
   return {
     id:'sv_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e6).toString(36),
-    title:'', text:text || '', subMode:'', ratio:'9:16', style:'自然讲述', voice:'',
+    title:'', text:text || '', adapted:'', adaptSig:'', subMode:'', ratio:'9:16', style:'自然讲述', voice:'',
     artStyle:'写实电影感', chars:[ newSvChar('主角') ],   /* v2.80：角色定妆照（人物一致性锚点） */
     shotsN:0, seconds:0,
     shots:[], sig:'', status:'idle', demo:false,
@@ -12826,11 +12826,24 @@ function svWorkKey(id){ return LS + svNs() + ':svwork_' + id; }
 function svAudKey(i){ return ((state.shortvid && state.shortvid.id) ? state.shortvid.id : 'sv') + '_sv_' + i; }
 function safeParseSv(raw){ try{ var o = JSON.parse(raw); return (o && typeof o === 'object') ? o : null; }catch(e){ return null; } }
 /* 文本签名：正文一变就要重新拆镜 */
-function svStorySig(){
-  var w = state.shortvid || {}, t = String(w.text || '');
+function svSigOf(t){
+  t = String(t || '');
   var h = 5381;
   for(var i = 0; i < t.length; i++){ h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; }
   return t.length + ':' + h.toString(36);
+}
+function svStorySig(){ return svSigOf(state.shortvid && state.shortvid.text); }
+/* v2.82：改编稿有效 = 有改编稿 且 其签名与当前原文一致（原文一改就失效，防文案错配）。
+ * 用户手改改编稿不改变 adaptSig——所以「AI 结果上手改」仍有效。 */
+function svAdaptOk(w){
+  w = w || state.shortvid || {};
+  var a = String(w.adapted || '').trim();
+  return !!(a && w.adaptSig && w.adaptSig === svSigOf(w.text));
+}
+/* 拆镜该用哪份文本：改编稿有效时用改编稿，否则用原文（老作品无改编稿→行为不变） */
+function svInputText(w){
+  w = w || state.shortvid || {};
+  return svAdaptOk(w) ? String(w.adapted) : String(w.text || '');
 }
 function ensureShortVideo(){
   var list = svListLoad();
@@ -12870,6 +12883,8 @@ function loadSvWork(id, initial){
   /* 本机音频按 id+'_sv_'+i 重新链接 blob URL */
   o.shots.forEach(function(s, i){ if(!s.audRemote){ try{ var u = audUrl(id + '_sv_' + i); if(u) s.audURL = u; }catch(e){} } });
   o.artStyle = String(o.artStyle || '写实电影感');
+  o.adapted = String(o.adapted || ''); o.adaptSig = String(o.adaptSig || '');
+  o._adapting = false;
   o.chars = Array.isArray(o.chars) ? o.chars.slice(0, 4).map(function(c, i){
     return { id:(c && c.id) || ('c_' + i), name:(c && c.name) || ('主角' + (i + 1)),
              desc:(c && c.desc) || '', refURL:(c && c.refURL) || '', refErr:'' };
@@ -12877,7 +12892,7 @@ function loadSvWork(id, initial){
   if(!o.chars.length) o.chars = [ newSvChar('主角') ];
   o._cur = 0; o._playing = false; o._moviePlaying = false; o.demo = false;
   o.videoStatus = ''; o._genVidRunning = false; o._genAudRunning = false; o._splitting = false; o._exporting = false;
-  o._charRefRunning = false; o._genImgRunning = false;
+  o._charRefRunning = false; o._genImgRunning = false; o._adapting = false;
   state.shortvid = o;
   if(!initial) populateSvInputs(o);
   svReady = true;
@@ -12888,7 +12903,8 @@ function saveSvWork(w){
   var hasData = String(w.text || '').trim() || w.shots.length || w.title;
   if(!hasData){ var ex = null; try{ ex = localStorage.getItem(svWorkKey(w.id)); }catch(e){} if(ex) return; }
   var payload = {
-    id:w.id, title:w.title || '', text:w.text || '', subMode:w.subMode || '', ratio:w.ratio || '9:16',
+    id:w.id, title:w.title || '', text:w.text || '', adapted:w.adapted || '', adaptSig:w.adaptSig || '',
+    subMode:w.subMode || '', ratio:w.ratio || '9:16',
     style:w.style || '自然讲述', voice:w.voice || '', shotsN:svShotNOf(w),
     seconds:svSecOf(w), sig:w.sig || '', status:w.status || '',
     artStyle:w.artStyle || '写实电影感',
@@ -12936,6 +12952,7 @@ function svClampSec(s){ return Math.min(svMaxSecOf(), Math.max(5, Math.round(num
 function populateSvInputs(w){
   w = w || state.shortvid || {};
   if($('sv-text')) $('sv-text').value = w.text || '';
+  if($('sv-adapted')) $('sv-adapted').value = w.adapted || '';
   if($('sv-style')) $('sv-style').value = w.style || '自然讲述';
   if($('sv-ratio')) $('sv-ratio').value = w.ratio || '9:16';
   if($('sv-submode')) $('sv-submode').value = svCurSubMode();
@@ -12946,6 +12963,7 @@ function populateSvInputs(w){
 function syncSvOpts(){
   var w = state.shortvid;
   if($('sv-text')) w.text = $('sv-text').value.trim();
+  if($('sv-adapted')) w.adapted = $('sv-adapted').value.trim();
   if($('sv-style')) w.style = $('sv-style').value;
   if($('sv-ratio')) w.ratio = $('sv-ratio').value;
   if($('sv-submode')) w.subMode = $('sv-submode').value;
@@ -13027,6 +13045,65 @@ function svDemoImage(i, shot){
 }
 
 /* -------- ① 自动拆镜 -------- */
+/* -------- v2.82：拆镜前的「AI 理解与改编」——把原文改写成适合竖屏短视频的口播稿 --------
+ * 可选步骤：用户不改编也能直接拆镜（走原文）；改编稿单独存 w.adapted，原文一改即失效。 */
+function svAdaptSys(){
+  return '你是资深短视频编导，擅长把一篇普通短文改写成适合今日头条 / 小红书竖屏短视频的口播稿。'
+    + '请先在心里读懂原文的主题、信息与情绪，再改写，要求：'
+    + '【口语化】把书面语、长句、复杂从句改成能朗读出来的短句，读起来自然顺口；'
+    + '【钩子】开头一句要有吸引力，能在 3 秒内抓住观众；'
+    + '【节奏】按「场景—冲突—结果—观点」推进，句子短、有停顿感，适合配字幕；'
+    + '【画面感】多写能拍出画面的具体描写，少写抽象议论；'
+    + '【忠于原文】不编造原文没有的事实、数据或人物，不夸大；保持原意与信息完整；'
+    + '【纯文本】只输出改写后的口播稿正文，不要标题、不要解释、不要 Markdown、不要代码块。';
+}
+/* 演示模式（无文本 Key）：规则化改编——拆短句、加钩子与收尾，保证离线可验证全链路 */
+function svDemoAdapt(text){
+  var src = String(text || '').replace(/\s+/g, ' ').trim();
+  if(!src) return '';
+  var segs = src.split(/(?<=[。！？；\n!?;])/).map(function(x){ return x.trim(); }).filter(Boolean);
+  var body = segs.map(function(x){ return x.replace(/[；;]$/, '。'); }).join('\n');
+  return '你绝对想不到，接下来这件事会让你重新思考。\n' + body + '\n看到最后，你会明白这背后真正的原因。';
+}
+/* 生成改编稿：有 Key 调 LLM，无 Key 走演示规则。结果写入 w.adapted 并可编辑。 */
+function svAdaptContent(){
+  syncSvOpts();
+  var w = state.shortvid, myId = w.id;
+  if(!String(w.text || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
+  if(w._adapting){ toast('正在改编，请稍候…'); return Promise.resolve(false); }
+  var sig = svSigOf(w.text);
+  w._adapting = true;
+  w.status = '正在理解短文并改写为口播稿…'; renderShortVideo();
+  /* 无文本 Key：演示改编 */
+  if(!cfg.textBase || !cfg.textKey){
+    w.adapted = svDemoAdapt(w.text); w.adaptSig = sig; w._adapting = false;
+    w.status = '已生成演示口播稿（' + Array.from(w.adapted).length + ' 字，可在下方修改）— 下一步点 ① 自动拆镜';
+    saveSvWork(w); renderShortVideo(); toast('未配置文本模型 Key，使用演示改编');
+    return Promise.resolve(true);
+  }
+  return apiPost(cfg.textBase.replace(/\/+$/, '') + '/chat/completions', cfg.textKey, {
+    model:cfg.textModel, temperature:0.7, max_tokens:3000,
+    messages:[{ role:'system', content:svAdaptSys() }, { role:'user', content:String(w.text).slice(0, 20000) }]
+  }).then(function(r){
+    var content = r && r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content;
+    if(!content) throw new Error('改编结果为空');
+    var text = String(content).replace(/^```[a-zA-Z]*\n?/, '').replace(/```$/, '').trim();
+    if(text.length < 20) throw new Error('改编结果过短');
+    if(state.shortvidId !== myId){ w._adapting = false; return false; }
+    w.adapted = text; w.adaptSig = sig; w._adapting = false;
+    w.status = '口播稿已改编（' + Array.from(text).length + ' 字，可在下方修改）— 下一步点 ① 自动拆镜';
+    saveSvWork(w); renderShortVideo(); toast('口播稿改编完成，可直接拆镜');
+    return true;
+  }).catch(function(e){
+    console.error(e);
+    if(state.shortvidId === myId){
+      w._adapting = false; w.adapted = ''; w.adaptSig = '';
+      w.status = '改编失败：' + guessCorsMsg(e);
+      renderShortVideo(); toast('改编失败：' + guessCorsMsg(e));
+    }
+    return false;
+  });
+}
 function svSplitSys(n, sec, maxSec){
   maxSec = maxSec || svMaxSecOf();
   var countRule = n
@@ -13076,7 +13153,8 @@ function svDemoShots(text, n, sec){
 function svSplitShots(force){
   syncSvOpts();  /* v2.79: 兜底同步——用户粘贴后直接点按钮时，先把 DOM 输入同步进 state */
   var w = state.shortvid, myId = w.id;
-  if(!String(w.text || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
+  var src = svInputText(w);   /* v2.82：有有效改编稿就用改编稿，否则用原文 */
+  if(!String(src || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
   if(w._splitting){ toast('正在拆镜，请稍候…'); return Promise.resolve(false); }
   if(w.shots.length && !force && !confirm('重新拆镜会清空现有分镜、定妆照、插画、配音与视频，确定？')) return Promise.resolve(false);
   var n = svShotNOf(w), sec = svSecOf(w), maxSec = svMaxSecOf();
@@ -13084,13 +13162,13 @@ function svSplitShots(force){
   /* 无文本 Key：走演示拆镜（按句号切分原文），便于离线验证全链路 */
   if(!cfg.textBase || !cfg.textKey){
     w.demo = true;
-    var dn = n || svAutoN(w.text), ds = sec || svAutoSec(w.text, dn, maxSec);
-    applySvShots(svDemoShots(w.text, dn, ds), w);
+    var dn = n || svAutoN(src), ds = sec || svAutoSec(src, dn, maxSec);
+    applySvShots(svDemoShots(src, dn, ds), w);
     /* 演示角色：正文有具体名字就提取，否则单一主角——保证 ② 定妆照有可生成对象 */
-    var demoNames = w.text.match(/[\u4e00-\u9fa5]{2,4}(?=说|道|走|笑|来到|看见)/g) || [];
+    var demoNames = src.match(/[\u4e00-\u9fa5]{2,4}(?=说|道|走|笑|来到|看见)/g) || [];
     var seen = {}; var dc = [];
     for(var di=0; di<demoNames.length && dc.length<4; di++){ if(!seen[demoNames[di]]){ seen[demoNames[di]]=1; dc.push(demoNames[di]); } }
-    w.chars = dc.length ? dc.map(function(nm){ var c=newSvChar(nm); c.desc=svDemoCharDesc(w.text, nm); return c; }) : [ newSvChar('主角') ];
+    w.chars = dc.length ? dc.map(function(nm){ var c=newSvChar(nm); c.desc=svDemoCharDesc(src, nm); return c; }) : [ newSvChar('主角') ];
     w.artStyle = w.artStyle || '写实电影感';
     w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）· 已按短文识别 ' + w.chars.length + ' 个角色（名字与描述可改）— 下一步点 ② 生成角色定妆照';
     renderShortVideo();
@@ -13101,7 +13179,7 @@ function svSplitShots(force){
   w.status = '正在按短文拆分镜头…'; renderShortVideo();
   return apiPost(cfg.textBase.replace(/\/+$/, '') + '/chat/completions', cfg.textKey, {
     model:cfg.textModel, temperature:0.7,
-    messages:[{ role:'system', content:svSplitSys(n, sec, maxSec) }, { role:'user', content:String(w.text).slice(0, 20000) }]
+    messages:[{ role:'system', content:svSplitSys(n, sec, maxSec) }, { role:'user', content:String(src).slice(0, 20000) }]
   }).then(function(r){
     var j = parseJsonSafe(r.text);
     var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
@@ -13146,7 +13224,7 @@ function applySvShots(arr, w){
     return s;
   });
   w.sig = svStorySig();
-  w.title = w.title || (Array.from(String(w.text || '').trim()).slice(0, 16).join('') || '未命名作品');
+  w.title = w.title || (Array.from(String(svInputText(w) || '').trim()).slice(0, 16).join('') || '未命名作品');
   var autoBits = [];
   if(!svShotNOf(w)) autoBits.push('镜头数 AI 自动');
   if(!svSecOf(w)) autoBits.push('每镜时长 AI 自动（上限 ' + svMaxSecOf() + 's）');
@@ -13963,8 +14041,14 @@ function buildShortVideoShell(){
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start">'
     + '  <div style="flex:2 1 420px;min-width:280px">'
-    + '    <label style="display:block;font-size:13px;color:var(--tx2)">短文内容（粘贴一篇短文，系统自动拆镜）</label>'
-    + '    <textarea id="sv-text" rows="9" placeholder="例如：清晨，一座刚刚苏醒的城市……" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></textarea>'
+    + '    <label style="display:block;font-size:13px;color:var(--tx2)">短文内容（粘贴原文 → 可选 AI 改编 → 自动拆镜）</label>'
+    + '    <textarea id="sv-text" rows="7" placeholder="例如：清晨，一座刚刚苏醒的城市……" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx)"></textarea>'
+    + '    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0">'
+    + '      <button id="sv-adapt" class="sv-btn" style="padding:5px 10px">⓪ AI 理解并改编为口播稿</button>'
+    + '      <span id="sv-adapt-tip" style="font-size:11px;color:var(--tx3)"></span>'
+    + '    </div>'
+    + '    <label style="display:block;font-size:12px;color:var(--tx2);margin-bottom:3px">口播稿（AI 改编结果，可直接修改；拆镜基于此稿）</label>'
+    + '    <textarea id="sv-adapted" rows="5" placeholder="点上方「AI 理解并改编」生成口播稿；也可自己写。留空则拆镜直接用原文。" style="width:100%;box-sizing:border-box;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--field);color:var(--tx);font-size:12px"></textarea>'
     + '  </div>'
     + '  <div style="flex:1 1 280px;min-width:240px;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:start">'
     + '    <label style="font-size:13px;color:var(--tx2)">镜头数<select id="sv-n" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)">' + nOpts + '</select></label>'
@@ -13980,6 +14064,7 @@ function buildShortVideoShell(){
     + '  <div id="sv-chars" style="display:flex;flex-wrap:wrap;gap:10px"></div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">'
+    + '  <button id="sv-adapt2" class="sv-btn">⓪ AI 改编</button>'
     + '  <button id="sv-split" class="sv-btn sv-btn-primary">① 自动拆镜</button>'
     + '  <button id="sv-charref" class="sv-btn">② 生成角色定妆照</button>'
     + '  <button id="sv-imgs" class="sv-btn">③ 生成每镜插画</button>'
@@ -14009,11 +14094,13 @@ function buildShortVideoShell(){
     + '<div id="sv-shots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:10px"></div>';
   var box = $('v-shortvideo'); box.innerHTML = ''; box.appendChild(root);
   /* v2.79: 输入控件实时同步到 state——粘贴/改动即生效，避免"填了却读不到" */
-  ['sv-text','sv-style','sv-ratio','sv-submode','sv-artstyle','sv-n','sv-sec'].forEach(function(id){
+  ['sv-text','sv-adapted','sv-style','sv-ratio','sv-submode','sv-artstyle','sv-n','sv-sec'].forEach(function(id){
     var el = $(id); if(!el) return;
     el.addEventListener('input', syncSvOpts);
     el.addEventListener('change', syncSvOpts);
   });
+  $('sv-adapt').onclick = function(){ svAdaptContent(); };
+  if($('sv-adapt2')) $('sv-adapt2').onclick = function(){ svAdaptContent(); };
   $('sv-split').onclick = function(){ svSplitShots(false); };
   $('sv-charref').onclick = function(){ svGenCharRefs(); };
   $('sv-imgs').onclick = svGenShotsImages;
@@ -14063,6 +14150,14 @@ function renderShortVideo(){
   var w = state.shortvid;
   syncSvWorkSelect();
   var st = $('sv-status'); if(st) st.textContent = (w.title ? '《' + w.title + '》 ' : '') + (w.status || '');
+  /* v2.82：改编稿状态提示——原文改了会失效，避免用旧稿拆新文案 */
+  var at = $('sv-adapt-tip');
+  if(at){
+    var ok = svAdaptOk(w);
+    at.textContent = ok ? '✓ 口播稿有效，拆镜将基于此稿'
+      : (String(w.adapted || '').trim() ? '原文已修改，口播稿已失效，请重新改编' : '可选：不改编也能直接拆镜（用原文）');
+    at.style.color = ok ? 'var(--info)' : 'var(--tx3)';
+  }
   /* v2.80：② 角色定妆照展示 + 单角色重画 */
   var charsBox = $('sv-chars');
   if(charsBox){
@@ -14160,6 +14255,9 @@ function renderShortVideo(){
       grid.appendChild(card);
     });
   }
+  /* v2.82：改编稿回填——改编/拆镜后同步 DOM，避免 syncSvOpts 读空框覆盖 state.adapted */
+  var ad = $('sv-adapted');
+  if(ad && document.activeElement !== ad) ad.value = w.adapted || '';
   var sm = $('sv-submode');
   if(sm && document.activeElement !== sm) sm.value = svCurSubMode();
   var as = $('sv-artstyle');
@@ -14176,6 +14274,9 @@ function renderShortVideo(){
   }
   var bA = $('sv-audio'), bV = $('sv-video'), bE = $('sv-export');
   var bC = $('sv-charref'), bI = $('sv-imgs');
+  var bAd = $('sv-adapt'), bAd2 = $('sv-adapt2');
+  if(bAd) bAd.disabled = !!w._adapting || !!w._splitting;
+  if(bAd2) bAd2.disabled = !!w._adapting || !!w._splitting;
   if(bC) bC.disabled = !!w._charRefRunning || !!w._splitting;
   if(bI) bI.disabled = !!w._genImgRunning || !!w._charRefRunning || !!w._splitting;
   if(bA) bA.disabled = !!w._genAudRunning;
