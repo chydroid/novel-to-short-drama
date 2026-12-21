@@ -257,6 +257,7 @@ function svDemoShots(text, n, sec){
   return out;
 }
 function svSplitShots(force){
+  syncSvOpts();  /* v2.79: 兜底同步——用户粘贴后直接点按钮时，先把 DOM 输入同步进 state */
   var w = state.shortvid, myId = w.id;
   if(!String(w.text || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
   if(w._splitting){ toast('正在拆镜，请稍候…'); return Promise.resolve(false); }
@@ -998,6 +999,12 @@ function buildShortVideoShell(){
     + '</div>'
     + '<div id="sv-shots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:10px"></div>';
   var box = $('v-shortvideo'); box.innerHTML = ''; box.appendChild(root);
+  /* v2.79: 输入控件实时同步到 state——粘贴/改动即生效，避免"填了却读不到" */
+  ['sv-text','sv-style','sv-ratio','sv-submode','sv-n','sv-sec'].forEach(function(id){
+    var el = $(id); if(!el) return;
+    el.addEventListener('input', syncSvOpts);
+    el.addEventListener('change', syncSvOpts);
+  });
   $('sv-split').onclick = function(){ svSplitShots(false); };
   $('sv-audio').onclick = svGenAudioAll;
   $('sv-video').onclick = genSvVideos;
