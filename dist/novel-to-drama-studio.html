@@ -12689,9 +12689,12 @@ initBedtimeState();
 </script>
     <script>
 /* ================= 分支功能：短文成片（今日头条 / 小红书竖屏短视频） =================
- * 流程：贴短文 → LLM 按短文自动拆镜（每镜旁白 + 精简短字幕）→ 逐句 TTS 配音（真实句长）
- *       → 字幕三档（完整逐句 / 精简短句 / 无字幕）按真实时长对齐 → Agnes 动态视频
- *       → 浏览器内成片预览 + MediaRecorder 导出 MP4（字幕烧录进画面）。
+ * 流程（v2.80 完整对标睡前故事）：贴短文 → ① LLM 自动拆镜（每镜旁白 + 精简短字幕 + 出场角色）
+ *       → ② 角色定妆照（chars[].refURL，全书人物一致性锚点，强制门禁）
+ *       → ③ 每镜首帧插画（把出场角色的定妆照作为参考图传给图像模型）
+ *       → ④ 逐句 TTS 配音（真实句长）+ 字幕三档按真实时长对齐（音字同步）
+ *       → ⑤ Agnes 动态视频（有插画走 keyframe 首帧，无则退文生视频）
+ *       → ⑥ 浏览器内成片预览 + MediaRecorder 导出 MP4（字幕烧录进画面）。
  * 复用现有 AI 抽象：apiPost / apiPostAgnes / apiPostTts / buildTtsBody / decodeAudioBuf /
  *       concatAudioBufs / resampleBuf / abToB64 / submitAgnesVideo / parseShotArray /
  *       lsSet / audSave / audUrl / cameraLangEn。
@@ -12705,19 +12708,112 @@ function newSvWorkObj(text){
   return {
     id:'sv_' + Date.now().toString(36) + '_' + Math.floor(Math.random() * 1e6).toString(36),
     title:'', text:text || '', subMode:'', ratio:'9:16', style:'自然讲述', voice:'',
+    artStyle:'写实电影感', chars:[ newSvChar('主角') ],   /* v2.80：角色定妆照（人物一致性锚点） */
     shotsN:0, seconds:0,
     shots:[], sig:'', status:'idle', demo:false,
     _cur:0, _playing:false, _moviePlaying:false, videoStatus:'',
-    _genVidRunning:false, _genAudRunning:false, _splitting:false, _exporting:false
+    _genVidRunning:false, _genAudRunning:false, _splitting:false, _exporting:false,
+    _charRefRunning:false, _genImgRunning:false
   };
 }
 function newSvShot(){
   return {
     no:0, scene:'', prompt:'', camera:'', narration:'', brief:'', seconds:6,
+    cast:[], imgURL:'', imgErr:'',   /* v2.80：出场角色 + 首帧插画 */
     vidURL:'', vidErr:'', taskId:'', vstat:'未生成',
     audURL:'', audRemote:false, audErr:'', audDur:0,
-    cues:[], _vrun:false, _arun:false
+    cues:[], _vrun:false, _arun:false, _irun:false
   };
+}
+/* -------- v2.80：角色与定妆照（完整对标睡前故事 bedChars / bedRequireCharRef） --------
+ * 定妆照 chars[].refURL 是人物一致性的锚：每镜插画把「出场角色」的定妆照作为参考图
+ * （extra_body.image），视频首帧再用插画（keyframe）——跳过它，人物会逐镜漂移。
+ * 因此插画与视频入口统一过一道门禁，不依赖按钮 disabled（控制台 / 旧数据 / 其它入口都可能绕过 UI）。 */
+function newSvChar(name){
+  return { id:'c_' + Date.now().toString(36) + '_' + Math.floor(Math.random()*1e6).toString(36),
+           name:name || '主角', desc:'', refURL:'', refErr:'' };
+}
+function svChars(w){
+  w = w || state.shortvid || {};
+  var arr = Array.isArray(w.chars) ? w.chars.filter(function(c){ return c && typeof c === 'object'; }) : [];
+  if(!arr.length) arr = [ newSvChar('主角') ];
+  arr = arr.slice(0, 4);
+  w.chars = arr;   /* 写回：空数组时后续改元素属性才落到作品对象上；顺带截断到 4 个 */
+  return arr;
+}
+function svCharName(c, i){ var n = c && String(c.name || '').trim(); return n || ('主角' + ((num(i)||0)+1)); }
+function svCastList(raw){
+  if(!Array.isArray(raw)) return [];
+  var out = [];
+  for(var i=0;i<raw.length;i++){ var v = String(raw[i] == null ? '' : raw[i]).trim(); if(v && out.indexOf(v) < 0) out.push(v); }
+  return out.slice(0, 4);
+}
+function svAutoNamed(nm){ return !nm || /^主角[0-9]*$/.test(nm); }
+/* 由每镜 cast（角色名数组）解析出出场角色在 chars 里的索引；优先精确同名，其次包含匹配 */
+function svCastIndexes(w, names){
+  w = w || state.shortvid || {};
+  var cs = svChars(w), out = [], list = svCastList(names);
+  for(var k=0;k<list.length;k++){
+    var n = list[k], hit = -1;
+    for(var i=0;i<cs.length;i++){ var cn = svCharName(cs[i], i); if(!svAutoNamed(cn) && cn === n){ hit = i; break; } }
+    if(hit < 0){
+      for(var j=0;j<cs.length;j++){ var cj = svCharName(cs[j], j); if(svAutoNamed(cj)) continue;
+        if(n.indexOf(cj) >= 0 || cj.indexOf(n) >= 0){ hit = j; break; } }
+    }
+    if(hit >= 0 && out.indexOf(hit) < 0) out.push(hit);
+  }
+  if(!out.length) out.push(0);   /* 探不到＝只有主角，绝不把全部角色塞进单镜画面 */
+  return out;
+}
+function svCharRefs(w, only){
+  w = w || state.shortvid || {};
+  var cs = svChars(w), out = [];
+  var use = (Array.isArray(only) && only.length) ? only : cs.map(function(_, i){ return i; });
+  for(var k=0;k<use.length;k++){ var c = cs[use[k]]; if(c && c.refURL && String(c.refURL).trim()) out.push(String(c.refURL).trim()); }
+  return out;
+}
+function svCharDesc(w){
+  w = w || state.shortvid || {};
+  var cs = svChars(w), parts = [];
+  for(var i=0;i<cs.length;i++){
+    var d = String(cs[i].desc || '').trim();
+    if(d) parts.push(cs.length > 1 ? (svCharName(cs[i], i) + '：' + d) : d);
+  }
+  return parts.join('；');
+}
+function svCharRefReady(){
+  var w = state.shortvid;
+  var cs = w ? svChars(w) : [];
+  for(var i=0;i<cs.length;i++){ if(cs[i].refURL && String(cs[i].refURL).trim()) return true; }
+  return false;
+}
+/* 强制门禁：没定妆照就拦截并高亮 ② 区，给因果说明；不自动替用户消耗额度 */
+function svRequireCharRef(){
+  if(svCharRefReady()) return true;
+  var w = state.shortvid;
+  var msg = (w && w._charRefRunning)
+    ? '角色定妆照正在生成，请稍候…完成后即可生成插画与短视频'
+    : '请先完成「② 生成角色定妆照」——它锁定每镜出场角色的形象，是生成插画与短视频的前置条件';
+  toast(msg);
+  try{
+    var gate = $('sv-gate');
+    if(gate && gate.classList){
+      gate.classList.remove('sv-gate-flash'); void gate.offsetWidth; gate.classList.add('sv-gate-flash');
+      if(gate.scrollIntoView) gate.scrollIntoView({ block:'nearest' });
+    }
+  }catch(e){}
+  return false;
+}
+/* 演示模式 SVG 占位图（无 Agnes Key 时也能走通定妆照 / 插画全链路） */
+function svDemoSvg(label){
+  var t = String(label || '角色').replace(/[<>&]/g, '').slice(0, 14);
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="1280">'
+    + '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26324a"/>'
+    + '<stop offset="1" stop-color="#5c6f8f"/></linearGradient></defs>'
+    + '<rect width="720" height="1280" fill="url(#g)"/>'
+    + '<text x="360" y="640" fill="#e8eef8" font-size="46" text-anchor="middle" font-family="sans-serif">'
+    + t + '</text></svg>';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
 }
 /* -------- 命名与存储（按 pid 隔离） -------- */
 var svReady = false;
@@ -12763,6 +12859,7 @@ function loadSvWork(id, initial){
       no:num(s.no) || d.no, scene:String(s.scene || ''), prompt:String(s.prompt || ''),
       camera:String(s.camera || ''), narration:String(s.narration || ''), brief:String(s.brief || ''),
       seconds:svClampSec(num(s.seconds) || d.seconds),
+      cast:svCastList(s.cast), imgURL:String(s.imgURL || ''), imgErr:String(s.imgErr || ''),
       vidURL:String(s.vidURL || ''), vidErr:String(s.vidErr || ''), taskId:String(s.taskId || ''),
       vstat:s.vstat || '未生成',
       audRemote:!!s.audRemote, audErr:String(s.audErr || ''), audDur:num(s.audDur) || 0,
@@ -12772,8 +12869,15 @@ function loadSvWork(id, initial){
   }) : [];
   /* 本机音频按 id+'_sv_'+i 重新链接 blob URL */
   o.shots.forEach(function(s, i){ if(!s.audRemote){ try{ var u = audUrl(id + '_sv_' + i); if(u) s.audURL = u; }catch(e){} } });
+  o.artStyle = String(o.artStyle || '写实电影感');
+  o.chars = Array.isArray(o.chars) ? o.chars.slice(0, 4).map(function(c, i){
+    return { id:(c && c.id) || ('c_' + i), name:(c && c.name) || ('主角' + (i + 1)),
+             desc:(c && c.desc) || '', refURL:(c && c.refURL) || '', refErr:'' };
+  }) : [ newSvChar('主角') ];
+  if(!o.chars.length) o.chars = [ newSvChar('主角') ];
   o._cur = 0; o._playing = false; o._moviePlaying = false; o.demo = false;
   o.videoStatus = ''; o._genVidRunning = false; o._genAudRunning = false; o._splitting = false; o._exporting = false;
+  o._charRefRunning = false; o._genImgRunning = false;
   state.shortvid = o;
   if(!initial) populateSvInputs(o);
   svReady = true;
@@ -12787,10 +12891,15 @@ function saveSvWork(w){
     id:w.id, title:w.title || '', text:w.text || '', subMode:w.subMode || '', ratio:w.ratio || '9:16',
     style:w.style || '自然讲述', voice:w.voice || '', shotsN:svShotNOf(w),
     seconds:svSecOf(w), sig:w.sig || '', status:w.status || '',
+    artStyle:w.artStyle || '写实电影感',
+    chars:svChars(w).map(function(c){
+      return { id:c.id, name:c.name || '主角', desc:c.desc || '', refURL:c.refURL || '' };
+    }),
     shots:(w.shots || []).map(function(s){
       var o = {
         no:s.no, scene:s.scene || '', prompt:s.prompt || '', camera:s.camera || '',
         narration:s.narration || '', brief:s.brief || '', seconds:svClampSec(num(s.seconds) || 6),
+        cast:svCastList(s.cast), imgURL:String(s.imgURL || ''), imgErr:String(s.imgErr || ''),
         vidURL:s.vidURL || '', vidErr:s.vidErr || '', taskId:s.taskId || '', vstat:s.vstat || '未生成',
         audRemote:!!s.audRemote, audErr:s.audErr || '', audDur:num(s.audDur) || 0,
         cues:(s.cues || []).map(function(c){ return { t0:num(c.t0) || 0, t1:num(c.t1) || 0, text:String(c.text || '') }; })
@@ -12830,6 +12939,7 @@ function populateSvInputs(w){
   if($('sv-style')) $('sv-style').value = w.style || '自然讲述';
   if($('sv-ratio')) $('sv-ratio').value = w.ratio || '9:16';
   if($('sv-submode')) $('sv-submode').value = svCurSubMode();
+  if($('sv-artstyle')) $('sv-artstyle').value = w.artStyle || '写实电影感';
   if($('sv-n')) $('sv-n').value = String(svShotNOf(w));
   if($('sv-sec')) $('sv-sec').value = String(svSecOf(w));
 }
@@ -12839,6 +12949,7 @@ function syncSvOpts(){
   if($('sv-style')) w.style = $('sv-style').value;
   if($('sv-ratio')) w.ratio = $('sv-ratio').value;
   if($('sv-submode')) w.subMode = $('sv-submode').value;
+  if($('sv-artstyle')) w.artStyle = $('sv-artstyle').value;
   if($('sv-n')) w.shotsN = svShotNOf({ shotsN:$('sv-n').value });
   if($('sv-sec')) w.seconds = svSecOf({ seconds:$('sv-sec').value });
 }
@@ -12930,9 +13041,12 @@ function svSplitSys(n, sec, maxSec){
     + '【运镜】camera 只能从「固定、缓推、拉远、横摇、横移、跟拍、升降、环绕、手持」中选一个；'
     + '【旁白】narration 写这一镜对应的旁白（用短文原文或轻微口语化润色，1-2 句，读起来自然，长度控制在 ' + maxSec + ' 秒能读完）；'
     + '【精简短字幕】brief 写一句 ≤12 字的爆款短字幕，概括本镜看点（短、有钩子、能独立成句）；'
+    + '【角色】先通读全文识别 1-4 个出场角色，在返回对象顶层 characters 里给出每个角色的 name 与 desc（desc 是固定外观设定：年龄、性别、发型发色、五官、服装款式与配色，供后续生成角色定妆照，务必具体且全文统一）；'
+    + '每一镜的 cast 只列这一镜画面里真正出现的角色名（必须与 characters 里的 name 完全一致，不要用「主角」代称）；这一镜只有一个角色就只写一个，没出场的绝对不要写进去——系统会严格按 cast 决定这一镜画几个角色、用谁的定妆照作参考；cast 写空数组视为只有第一个角色。'
     + 'seconds 填 5 到 ' + maxSec + ' 之间的整数；'
-    + '只输出严格 JSON 数组，不要解释文字，不要代码块围栏。格式：'
-    + '[{"shot":1,"scene":"清晨的城市街道，阳光斜照","prompt":"清晨的城市街道，阳光斜照在路面上，行人稀疏","camera":"缓推","narration":"清晨的第一缕阳光，照进了这座城市。","brief":"清晨，城市苏醒","seconds":6}]';
+    + '只输出严格 JSON 对象，不要解释文字，不要代码块围栏。格式：'
+    + '{"characters":[{"name":"小林","desc":"25 岁男性，短黑发，圆框眼镜，米色风衣"}],'
+    + '"shots":[{"shot":1,"scene":"清晨的城市街道，阳光斜照","prompt":"清晨的城市街道，小林走在路上，阳光斜照在路面上","camera":"缓推","narration":"清晨的第一缕阳光，照进了这座城市。","brief":"清晨，城市苏醒","cast":["小林"],"seconds":6}]}';
 }
 function svDemoShots(text, n, sec){
   var src = String(text || '').replace(/\s+/g, ' ').trim();
@@ -12942,7 +13056,7 @@ function svDemoShots(text, n, sec){
     var t = segs.length ? segs[i % segs.length] : ('第 ' + (i + 1) + ' 段内容');
     var est = Math.round(Array.from(t).length / 4.5);
     out.push({ shot:i + 1, scene:t.slice(0, 40), prompt:t.slice(0, 60), camera:'缓推',
-      narration:t, brief:Array.from(t).slice(0, 12).join(''), seconds:svClampSec(est || sec || 6) });
+      narration:t, brief:Array.from(t).slice(0, 12).join(''), cast:[], seconds:svClampSec(est || sec || 6) });
   }
   return out;
 }
@@ -12951,14 +13065,21 @@ function svSplitShots(force){
   var w = state.shortvid, myId = w.id;
   if(!String(w.text || '').trim()){ toast('请先粘贴短文'); return Promise.resolve(false); }
   if(w._splitting){ toast('正在拆镜，请稍候…'); return Promise.resolve(false); }
-  if(w.shots.length && !force && !confirm('重新拆镜会清空现有分镜与已生成的配音 / 视频，确定？')) return Promise.resolve(false);
+  if(w.shots.length && !force && !confirm('重新拆镜会清空现有分镜、定妆照、插画、配音与视频，确定？')) return Promise.resolve(false);
   var n = svShotNOf(w), sec = svSecOf(w), maxSec = svMaxSecOf();
+  w.chars = [ newSvChar('主角') ];   /* 换故事 → 旧角色定妆照作废，避免顶着上一版的脸 */
   /* 无文本 Key：走演示拆镜（按句号切分原文），便于离线验证全链路 */
   if(!cfg.textBase || !cfg.textKey){
     w.demo = true;
     var dn = n || svAutoN(w.text), ds = sec || svAutoSec(w.text, dn, maxSec);
     applySvShots(svDemoShots(w.text, dn, ds), w);
-    w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）— 可继续预览字幕与配音效果';
+    /* 演示角色：正文有具体名字就提取，否则单一主角——保证 ② 定妆照有可生成对象 */
+    var demoNames = w.text.match(/[\u4e00-\u9fa5]{2,4}(?=说|道|走|笑|来到|看见)/g) || [];
+    var seen = {}; var dc = [];
+    for(var di=0; di<demoNames.length && dc.length<4; di++){ if(!seen[demoNames[di]]){ seen[demoNames[di]]=1; dc.push(demoNames[di]); } }
+    w.chars = dc.length ? dc.map(function(nm){ var c=newSvChar(nm); c.desc=nm+'，卡通形象，外形可爱，配色柔和'; return c; }) : [ newSvChar('主角') ];
+    w.artStyle = w.artStyle || '写实电影感';
+    w.status = '演示拆镜完成（' + w.shots.length + ' 镜' + (!n ? ' · 镜头数自动' : '') + (!sec ? ' · 时长自动' : '') + '，未配置文本模型 Key）— 下一步点 ② 生成角色定妆照';
     renderShortVideo();
     toast('未配置文本模型 Key，使用演示拆镜');
     return Promise.resolve(true);
@@ -12972,9 +13093,18 @@ function svSplitShots(force){
     var j = parseJsonSafe(r.text);
     var content = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if(r.status >= 400 || !content) throw new Error('HTTP ' + r.status + ' ' + (r.text || '').slice(0, 160));
+    var obj = parseJsonSafe(content) || {};
     var arr = parseShotArray(content);
+    if(!arr.length && obj && Array.isArray(obj.shots)) arr = parseShotArray(JSON.stringify(obj.shots));
     if(!arr.length) throw new Error('拆镜结果解析失败（模型未返回有效分镜 JSON）');
     if(state.shortvidId !== myId) return false;
+    var chars = (obj && Array.isArray(obj.characters)) ? obj.characters : [];
+    if(chars.length){
+      w.chars = chars.slice(0, 4).map(function(c, i){
+        var nc = newSvChar((c && c.name) || ('主角' + (i+1)));
+        nc.desc = String((c && (c.desc || c.appearance)) || '').trim(); return nc;
+      });
+    } else if(!w.chars || !w.chars.length){ w.chars = [ newSvChar('主角') ]; }
     applySvShots(arr, w);
     return true;
   }).catch(function(e){
@@ -12997,7 +13127,9 @@ function applySvShots(arr, w){
     s.narration = String(it.narration || it.line || it.text || '').trim();
     s.brief = String(it.brief || it.short || it.subtitle || '').trim();
     if(!s.brief) s.brief = Array.from(s.narration || s.scene).slice(0, 12).join('');
+    s.cast = svCastList(it.cast);
     s.seconds = svClampSec(num(it.seconds) || num(w.seconds) || 6);
+    s.imgURL = ''; s.imgErr = ''; s.vidURL = ''; s.vidErr = ''; s.taskId = ''; s.vstat = '未生成';
     return s;
   });
   w.sig = svStorySig();
@@ -13006,13 +13138,175 @@ function applySvShots(arr, w){
   if(!svShotNOf(w)) autoBits.push('镜头数 AI 自动');
   if(!svSecOf(w)) autoBits.push('每镜时长 AI 自动（上限 ' + svMaxSecOf() + 's）');
   w.status = '已拆分 ' + w.shots.length + ' 个镜头（字幕档：' + svSubModeName(svCurSubMode())
-    + (autoBits.length ? '；' + autoBits.join('、') : '') + '）— 点 ② 生成配音与字幕';
+    + (autoBits.length ? '；' + autoBits.join('、') : '') + '）— 下一步点 ② 生成角色定妆照';
   saveSvWork(w); renderShortVideo();
   toast('拆镜完成：' + w.shots.length + ' 个镜头');
 }
 function svSubModeName(m){ return m === 'brief' ? '精简短句' : (m === 'none' ? '无字幕' : '完整逐句'); }
 
-/* -------- ② 逐句配音 + 字幕时间轴（音字同步核心） -------- */
+/* -------- ② 角色定妆照（人物一致性锚点，强制门禁的前置步骤） --------
+ * 无 idx＝补齐所有缺失角色（串行）；传 idx＝只重画该角色。
+ * 无 Agnes Key 走演示 SVG，仍能验证全链路。单个失败不中断后续。 */
+function svGenCharRefs(idx){
+  var w = state.shortvid, myId = w.id;
+  if(!w.shots.length){ toast('请先完成 ① 自动拆镜'); return Promise.resolve(false); }
+  if(!hasAgnesKey()){
+    var cs0 = svChars(w), made = 0;
+    cs0.forEach(function(c){ if(!c.refURL){ c.refURL = svDemoSvg(c.name || '主角'); c.refErr = ''; made++; } });
+    w.demo = true;
+    w.status = '角色定妆照已生成（演示模式，' + (made || cs0.length) + ' 个角色）— 下一步点 ③ 生成每镜插画';
+    renderShortVideo(); toast('未配置 Agnes Key，使用演示定妆照');
+    return Promise.resolve(true);
+  }
+  if(guardBudget()) return Promise.resolve(false);
+  if(w._charRefRunning){ toast('角色定妆照生成中，请稍候…'); return Promise.resolve(false); }
+  var cs = svChars(w), list = [];
+  if(typeof idx === 'number'){ if(cs[idx]) list = [idx]; }
+  else { for(var i=0;i<cs.length;i++){ if(!cs[i].refURL || cs[i].refErr) list.push(i); } }
+  if(!list.length){ toast('所有角色定妆照都已完成'); return Promise.resolve(false); }
+  w._charRefRunning = true;
+  var pos = 0;
+  function next(){
+    if(state.shortvidId !== myId){ w._charRefRunning = false; return Promise.resolve(false); }
+    if(pos >= list.length){
+      w._charRefRunning = false;
+      w.status = '角色定妆照完成（' + list.length + ' 个角色，后续插画都以它们为参考，人物全程一致）— 下一步点 ③ 生成每镜插画';
+      renderShortVideo(); return Promise.resolve(true);
+    }
+    var ci = list[pos++], ch = svChars(w)[ci];
+    if(!ch) return next();
+    ch.refErr = '';
+    w.status = '角色定妆照生成中（' + svCharName(ch, ci) + '，' + pos + '/' + list.length + '）…';
+    renderShortVideo();
+    var body = {
+      model:(cfg.imgModel || 'agnes-image-2.5-flash'),
+      prompt:'角色定妆照（character reference sheet）：' + (String(ch.desc || '').trim() || ('卡通主角' + (ci + 1)))
+        + '。全身正面立绘，完整清晰展示发型发色、五官、服装款式与配色，表情自然，'
+        + (w.artStyle || '写实电影感') + '风格，纯色柔和渐变背景，画面中不要出现任何文字。',
+      size:cfg.imgSize || '1024x1024', ratio:(w.ratio || '9:16'),
+      extra_body:{ response_format:'url' }
+    };
+    return apiPostAgnes(cfg.agnesBase + '/images/generations', body).then(function(r){
+      var j = parseJsonSafe(r.text);
+      var url = j && j.data && j.data[0] && (j.data[0].url || (j.data[0].b64_json ? 'data:image/png;base64,' + j.data[0].b64_json : ''));
+      if(r.status >= 400 || !url){ var m = (j && (j.detail || j.message || j.error)) ? JSON.stringify(j.detail || j.message || j.error) : (r.text || '').slice(0,180); throw new Error('HTTP ' + r.status + ' ' + m); }
+      if(state.shortvidId !== myId) return false;
+      ch.refURL = url; ch.refErr = ''; return next();
+    }).catch(function(e){
+      console.error(e);
+      if(state.shortvidId !== myId) return false;
+      ch.refErr = guessCorsMsg(e);
+      toast('第 ' + (ci + 1) + ' 个角色定妆照失败：' + ch.refErr + '（可单独重画）');
+      return next();
+    });
+  }
+  return next();
+}
+/* 每镜插画提示词：出场角色硬边界 + 定妆照文字锚 + 场景 + 统一画风 */
+function svImgPrompt(s){
+  var w = state.shortvid || {};
+  var idxs = svCastIndexes(w, s.cast), cs = svChars(w), names = [];
+  for(var i=0;i<idxs.length;i++) names.push(svCharName(cs[idxs[i]], idxs[i]));
+  var hasRef = svCharRefs(w, idxs).length > 0;
+  var parts = [];
+  parts.push('本镜画面中只出现 ' + names.length + ' 个角色：' + names.join('、')
+    + '。严禁画出名单之外的任何角色，不要添加路人、围观群众或背景人物；'
+    + (names.length === 1 ? '画面中只有' + names[0] + '一个角色，不要出现第二个角色。' : ''));
+  if(hasRef) parts.push('上述角色的形象必须与参考图完全一致：保持相同年龄、发型发色、五官、服装款式与配色，不要重新设计外观、不要更换衣服。');
+  var cd = svCharDesc(w);
+  if(cd) parts.push('角色外观设定（全文统一）：' + cd + '。');
+  parts.push('场景与动作：' + (s.prompt || s.scene || '') + '。');
+  parts.push('画风（全片统一）：' + (w.artStyle || '写实电影感') + '，竖屏构图，画面干净有质感，不要出现任何文字。');
+  return parts.join('');
+}
+/* -------- ③ 每镜首帧插画（把出场角色的定妆照作为参考图） --------
+ * 强制门禁：没定妆照不能生成插画（人物一致性会被绕过）。
+ * 无 Agnes Key 走演示 SVG；插画会成为 ⑤ 视频的 keyframe 首帧。 */
+function svGenShotsImages(){
+  var w = state.shortvid, myId = w.id;
+  if(!w.shots.length){ toast('请先完成 ① 自动拆镜'); return Promise.resolve(false); }
+  if(!svRequireCharRef()) return Promise.resolve(false);
+  if(!hasAgnesKey()){
+    w.shots.forEach(function(s){ if(!s.imgURL){ s.imgURL = svDemoSvg('第 ' + s.no + ' 镜'); s.imgErr = ''; } });
+    w.demo = true;
+    w.status = '每镜插画已生成（演示模式）— 下一步点 ④ 生成配音与字幕';
+    renderShortVideo(); toast('未配置 Agnes Key，使用演示插画');
+    return Promise.resolve(true);
+  }
+  if(guardBudget()) return Promise.resolve(false);
+  if(w._genImgRunning){ toast('插画生成中，请稍候…'); return Promise.resolve(false); }
+  var plan = w.shots.map(function(s, i){ return i; }).filter(function(i){ return !w.shots[i].imgURL && !w.shots[i]._irun; });
+  if(!plan.length){
+    w.status = '每镜插画已全部生成（' + w.shots.length + ' 镜）— 下一步点 ④ 生成配音与字幕';
+    renderShortVideo(); toast('每镜插画已全部生成'); return Promise.resolve(true);
+  }
+  w._genImgRunning = true;
+  var pos = 0, bad = 0;
+  function next(){
+    if(state.shortvidId !== myId){ w._genImgRunning = false; return Promise.resolve(false); }
+    if(pos >= plan.length){
+      w._genImgRunning = false;
+      w.status = '每镜插画完成（' + (plan.length - bad) + '/' + plan.length + ' 镜）— 下一步点 ④ 生成配音与字幕'
+        + (bad ? '，' + bad + ' 镜失败可单镜重画' : '');
+      renderShortVideo(); toast('每镜插画完成' + (bad ? '，' + bad + ' 镜失败' : ''));
+      return Promise.resolve(true);
+    }
+    var i = plan[pos++], s = w.shots[i], idxs = svCastIndexes(w, s.cast);
+    s._irun = true; s.imgErr = '';
+    w.status = '每镜插画生成中（第 ' + s.no + ' 镜，' + pos + '/' + plan.length + '）…'; renderShortVideo();
+    var body = {
+      model:(cfg.imgModel || 'agnes-image-2.5-flash'), prompt:svImgPrompt(s),
+      size:cfg.imgSize || '1024x1024', ratio:(w.ratio || '9:16'),
+      extra_body:{ response_format:'url' }
+    };
+    var refs = svCharRefs(w, idxs);
+    if(refs.length) body.extra_body.image = refs;   /* 出场角色的定妆照作为参考图 */
+    return apiPostAgnes(cfg.agnesBase + '/images/generations', body).then(function(r){
+      var j = parseJsonSafe(r.text);
+      var url = j && j.data && j.data[0] && (j.data[0].url || (j.data[0].b64_json ? 'data:image/png;base64,' + j.data[0].b64_json : ''));
+      s._irun = false;
+      if(state.shortvidId !== myId) return false;
+      if(r.status >= 400 || !url){ var m = (j && (j.detail || j.message || j.error)) ? JSON.stringify(j.detail || j.message || j.error) : (r.text || '').slice(0,180); throw new Error('HTTP ' + r.status + ' ' + m); }
+      s.imgURL = url; s.imgErr = ''; return next();
+    }).catch(function(e){
+      s._irun = false;
+      if(state.shortvidId !== myId) return false;
+      console.error(e); s.imgErr = guessCorsMsg(e); bad++;
+      toast('第 ' + s.no + ' 镜插画失败：' + s.imgErr + '（可单镜重画）');
+      return next();
+    });
+  }
+  return next();
+}
+/* 单镜重画插画：仍过门禁，参考图只取出场角色 */
+function regenSvImage(i){
+  var w = state.shortvid, myId = w.id, s = w.shots[i];
+  if(!s){ toast('镜头不存在'); return; }
+  if(!svRequireCharRef()) return;
+  if(!hasAgnesKey()){ toast('未配置 Agnes Key'); return; }
+  if(guardBudget()) return;
+  if(s._irun || w._genImgRunning){ toast('这一镜插画生成中，请稍候…'); return; }
+  s._irun = true; s.imgErr = ''; w.status = '正在重画第 ' + s.no + ' 镜插画…'; renderShortVideo();
+  var idxs = svCastIndexes(w, s.cast);
+  var body = {
+    model:(cfg.imgModel || 'agnes-image-2.5-flash'), prompt:svImgPrompt(s),
+    size:cfg.imgSize || '1024x1024', ratio:(w.ratio || '9:16'),
+    extra_body:{ response_format:'url' }
+  };
+  var refs = svCharRefs(w, idxs); if(refs.length) body.extra_body.image = refs;
+  apiPostAgnes(cfg.agnesBase + '/images/generations', body).then(function(r){
+    var j = parseJsonSafe(r.text);
+    var url = j && j.data && j.data[0] && (j.data[0].url || (j.data[0].b64_json ? 'data:image/png;base64,' + j.data[0].b64_json : ''));
+    s._irun = false;
+    if(state.shortvidId !== myId) return;
+    if(r.status >= 400 || !url){ var m = (j && (j.detail || j.message || j.error)) ? JSON.stringify(j.detail || j.message || j.error) : (r.text || '').slice(0,180); throw new Error('HTTP ' + r.status + ' ' + m); }
+    s.imgURL = url; s.imgErr = ''; w.status = '第 ' + s.no + ' 镜插画已重画'; renderShortVideo(); toast('第 ' + s.no + ' 镜插画已重画');
+  }).catch(function(e){
+    s._irun = false; if(state.shortvidId !== myId) return;
+    console.error(e); s.imgErr = guessCorsMsg(e); w.status = '第 ' + s.no + ' 镜插画失败：' + s.imgErr; renderShortVideo(); toast('第 ' + s.no + ' 镜插画失败：' + s.imgErr);
+  });
+}
+/* -------- ④ 逐句配音 + 字幕时间轴（音字同步核心） -------- */
 /* 拆句：按句号 / 感叹 / 问号 / 分号 / 换行断句，长句再按逗号切，单句上限 24 字 */
 function svSplitSentences(t){
   t = String(t || '').trim(); if(!t) return [];
@@ -13115,7 +13409,7 @@ function svGenAudioAll(){
   if(w._genAudRunning){ toast('配音生成中，请稍候…'); return; }
   w.demo = false; w._genAudRunning = true;
   var plan = w.shots.map(function(s, i){ return i; }).filter(function(i){ return !w.shots[i].audURL || w.shots[i].audErr; });
-  if(!plan.length){ w._genAudRunning = false; w.status = '配音已全部生成 — 再次点击 ② 不会重复生成'; renderShortVideo(); toast('配音已全部生成'); return; }
+  if(!plan.length){ w._genAudRunning = false; w.status = '配音已全部生成 — 再次点击 ④ 不会重复生成'; renderShortVideo(); toast('配音已全部生成'); return; }
   var done = 0, bad = 0;
   w.status = '配音生成中…（0/' + plan.length + '）'; renderShortVideo();
   function next(k){
@@ -13170,7 +13464,7 @@ function regenSvAudio(i){
   });
 }
 
-/* -------- ③ Agnes 动态视频 -------- */
+/* -------- ⑤ Agnes 动态视频 -------- */
 function svVideoBody(shot){
   var w = state.shortvid || {};
   var cam = cameraLangEn(shot.camera);
@@ -13178,10 +13472,13 @@ function svVideoBody(shot){
   var p = '竖屏短视频片段，适合今日头条 / 小红书。' + (cam ? '电影级运镜：' + cam + '。' : '')
     + '画面：' + (shot.prompt || shot.scene || '') + '。'
     + '自然讲述的氛围，画面干净有质感，不要出现任何文字。';
+  var img = String(shot.imgURL || '').trim();
   var body = {
     model:cfg.vidModel || 'agnes-video-2.5-flash', prompt:p, mode:'text',
     seconds:String(sec), size:'720P', n:1, aspect_ratio:(w.ratio || '9:16')
   };
+  /* v2.80：有插画 → keyframe 首帧（人物/画风天然一致）；keyframe 模式禁止 aspect_ratio */
+  if(img && img.indexOf('data:') !== 0){ body.mode = 'keyframe'; body.first_frame = img; delete body.aspect_ratio; }
   return body;
 }
 function svPollVideo(videoId){
@@ -13259,13 +13556,14 @@ function resumeSvPolls(){
 function genSvVideos(){
   var w = state.shortvid, myId = w.id;
   if(!w.shots.length){ toast('请先自动拆镜'); return; }
+  if(!svRequireCharRef()) return;   /* v2.80：硬前置，防绕过 UI 直调 */
   if(!hasAgnesKey()){ toast('未配置 Agnes Key：可先用「预览成片」看字幕与配音效果'); svPreview(); return; }
   if(guardBudget()) return;
   if(w._genVidRunning || w._splitting){ toast('视频处理中，请稍候…'); return; }
   w._moviePlaying = false;
   var plan = w.shots.map(function(s, i){ return i; }).filter(function(i){ return !w.shots[i].vidURL && w.shots[i].vstat !== '排队中' && w.shots[i].vstat !== '生成中'; });
   if(!plan.length){
-    w.videoStatus = '视频已全部生成（' + w.shots.length + ' 镜）— 再次点击 ③ 不会重复生成';
+    w.videoStatus = '视频已全部生成（' + w.shots.length + ' 镜）— 再次点击 ⑤ 不会重复生成';
     renderShortVideo(); toast('视频已全部生成'); return;
   }
   w._genVidRunning = true;
@@ -13303,6 +13601,7 @@ function genSvVideos(){
 function regenSvVideo(i){
   var w = state.shortvid, myId = w.id, s = w.shots[i];
   if(!s){ toast('镜头不存在'); return; }
+  if(!svRequireCharRef()) return;   /* v2.80：硬前置 */
   if(!hasAgnesKey()){ toast('未配置 Agnes Key'); return; }
   if(guardBudget()) return;
   if(s._vrun || w._genVidRunning){ toast('这一镜生成中，请稍候…'); return; }
@@ -13414,7 +13713,7 @@ function svProbeCors(url){
     }catch(e){ res(false); }
   });
 }
-/* ④ 导出 MP4：canvas 合成（画面 + 字幕）+ 整轨音频 → MediaRecorder */
+/* ⑥ 导出 MP4：canvas 合成（画面 + 字幕）+ 整轨音频 → MediaRecorder */
 function svExportMp4(){
   var w = state.shortvid;
   if(!w || !w.shots.length){ toast('请先自动拆镜'); return Promise.resolve(false); }
@@ -13660,13 +13959,20 @@ function buildShortVideoShell(){
     + '    <label style="font-size:13px;color:var(--tx2)">画面比例<select id="sv-ratio" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="9:16" selected>9:16 竖屏（头条 / 小红书）</option><option value="3:4">3:4 竖版</option><option value="1:1">1:1 方图</option><option value="16:9">16:9 横版</option></select></label>'
     + '    <label style="font-size:13px;color:var(--tx2)">字幕档<select id="sv-submode" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option value="full">完整逐句（配合同步）</option><option value="brief">精简短句（爆款字幕）</option><option value="none">无字幕</option></select></label>'
     + '    <label style="grid-column:1 / -1;font-size:13px;color:var(--tx2)">讲述风格<select id="sv-style" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>自然讲述</option><option>沉稳大气</option><option>轻快活泼</option><option>情感治愈</option><option>悬念紧张</option></select></label>'
+    + '    <label style="grid-column:1 / -1;font-size:13px;color:var(--tx2)">画面风格<select id="sv-artstyle" style="width:100%;padding:6px;border-radius:6px;border:1px solid var(--line);background:var(--field);color:var(--tx)"><option>写实电影感</option><option>童话水彩绘本</option><option>国风插画</option><option>日系动漫</option><option>3D 卡通</option></select></label>'
     + '  </div>'
+    + '</div>'
+    + '<div id="sv-gate" style="margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)">'
+    + '  <div style="font-size:13px;color:var(--tx2);margin-bottom:6px">② 角色定妆照（锁定人物形象，插画与视频的前置）</div>'
+    + '  <div id="sv-chars" style="display:flex;flex-wrap:wrap;gap:10px"></div>'
     + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">'
     + '  <button id="sv-split" class="sv-btn sv-btn-primary">① 自动拆镜</button>'
-    + '  <button id="sv-audio" class="sv-btn">② 生成配音与字幕</button>'
-    + '  <button id="sv-video" class="sv-btn">③ 生成短视频</button>'
-    + '  <button id="sv-export" class="sv-btn">④ 导出 MP4</button>'
+    + '  <button id="sv-charref" class="sv-btn">② 生成角色定妆照</button>'
+    + '  <button id="sv-imgs" class="sv-btn">③ 生成每镜插画</button>'
+    + '  <button id="sv-audio" class="sv-btn">④ 生成配音与字幕</button>'
+    + '  <button id="sv-video" class="sv-btn">⑤ 生成短视频</button>'
+    + '  <button id="sv-export" class="sv-btn">⑥ 导出 MP4</button>'
     + '  <button id="sv-preview" class="sv-btn">▶ 预览成片</button>'
     + '  <button id="sv-export-pkg" class="sv-btn">⬇ 字幕包(剪映)</button>'
     + '  <button id="sv-export-srt" class="sv-btn">⬇ 仅导出 SRT</button>'
@@ -13690,12 +13996,14 @@ function buildShortVideoShell(){
     + '<div id="sv-shots" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;margin-top:10px"></div>';
   var box = $('v-shortvideo'); box.innerHTML = ''; box.appendChild(root);
   /* v2.79: 输入控件实时同步到 state——粘贴/改动即生效，避免"填了却读不到" */
-  ['sv-text','sv-style','sv-ratio','sv-submode','sv-n','sv-sec'].forEach(function(id){
+  ['sv-text','sv-style','sv-ratio','sv-submode','sv-artstyle','sv-n','sv-sec'].forEach(function(id){
     var el = $(id); if(!el) return;
     el.addEventListener('input', syncSvOpts);
     el.addEventListener('change', syncSvOpts);
   });
   $('sv-split').onclick = function(){ svSplitShots(false); };
+  $('sv-charref').onclick = function(){ svGenCharRefs(); };
+  $('sv-imgs').onclick = svGenShotsImages;
   $('sv-audio').onclick = svGenAudioAll;
   $('sv-video').onclick = genSvVideos;
   $('sv-export').onclick = svExportMp4;
@@ -13722,7 +14030,12 @@ function buildShortVideoShell(){
       + '.sv-card .bd{font-size:12px;color:var(--tx);padding:0 8px 6px;line-height:1.55}'
       + '.sv-card .mt{font-size:12px;color:var(--tx2);padding:0 8px 6px;line-height:1.5}'
       + '.sv-card .cue{font-size:11px;color:var(--tx3);padding:0 8px 6px;line-height:1.5}'
-      + '.sv-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:12px}';
+      + '.sv-card button{margin:0 8px 8px;padding:5px 8px;border-radius:6px;border:1px solid var(--main-line);background:var(--main-soft);color:var(--main);cursor:pointer;font-size:12px}'
+      + '@keyframes svGateFlash{0%,100%{box-shadow:0 0 0 0 transparent}25%{box-shadow:0 0 0 4px var(--warn-line)}}'
+      + '.sv-gate-flash{animation:svGateFlash .9s ease-in-out 2}'
+      + '.sv-char-chip{display:flex;flex-direction:column;gap:4px;width:96px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}'
+      + '.sv-char-chip img{width:100%;height:110px;object-fit:cover;border-radius:6px;background:#0A0D15}'
+      + '.sv-char-chip .nm{font-size:12px;color:var(--tx);text-align:center}';
     document.head.appendChild(st); box._styled = true;
   }
   populateSvInputs(state.shortvid || {});
@@ -13734,6 +14047,28 @@ function renderShortVideo(){
   var w = state.shortvid;
   syncSvWorkSelect();
   var st = $('sv-status'); if(st) st.textContent = (w.title ? '《' + w.title + '》 ' : '') + (w.status || '');
+  /* v2.80：② 角色定妆照展示 + 单角色重画 */
+  var charsBox = $('sv-chars');
+  if(charsBox){
+    charsBox.innerHTML = '';
+    svChars(w).forEach(function(c, ci){
+      var chip = document.createElement('div'); chip.className = 'sv-char-chip';
+      var im = document.createElement('img');
+      if(c.refURL){ im.src = c.refURL; im.alt = svCharName(c, ci); }
+      else { im.src = svDemoSvg('待生成'); im.style.opacity = '.4'; }
+      chip.appendChild(im);
+      var nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = svCharName(c, ci) + (c.refErr ? ' ⚠' : ''); chip.appendChild(nm);
+      var rb = document.createElement('button'); rb.textContent = c.refURL ? '↻ 重画' : '＋ 生成';
+      rb.disabled = !!w._charRefRunning;
+      rb.onclick = function(){ svGenCharRefs(ci); };
+      chip.appendChild(rb);
+      if(c.desc){ var ds = document.createElement('div'); ds.className = 'cue'; ds.style.fontSize = '10px'; ds.textContent = c.desc.slice(0, 24); chip.appendChild(ds); }
+      charsBox.appendChild(chip);
+    });
+    var addb = document.createElement('button'); addb.textContent = '＋ 加角色';
+    addb.onclick = function(){ if(svChars(w).length >= 4){ toast('最多 4 个角色'); return; } w.chars.push(newSvChar('主角' + (svChars(w).length + 1))); w.chars[w.chars.length-1].desc = ''; saveSvWork(w); renderShortVideo(); };
+    charsBox.appendChild(addb);
+  }
   var grid = $('sv-shots');
   if(grid && !w._moviePlaying){
     grid.innerHTML = '';
@@ -13751,6 +14086,14 @@ function renderShortVideo(){
       var cues = svCuesForShot(s, svCurSubMode());
       cue.textContent = '字幕：' + (cues.length ? cues.map(function(c){ return c.text; }).join(' / ') : '（无）');
       card.appendChild(hd); card.appendChild(bd); card.appendChild(mt); card.appendChild(cue);
+      /* v2.80：③ 首帧插画（视频会用它作 keyframe） */
+      if(s.imgURL){
+        var im2 = document.createElement('img'); im2.src = s.imgURL; im2.alt = '第 ' + s.no + ' 镜插画';
+        im2.style.cssText = 'width:100%;display:block;margin:0 8px 8px;border-radius:8px;background:#0A0D15'; card.appendChild(im2);
+      } else if(s.imgErr){
+        var ie = document.createElement('div'); ie.className = 'cue'; ie.style.color = 'var(--err-tx)';
+        ie.textContent = '插画失败：' + s.imgErr; card.appendChild(ie);
+      }
       if(s.vidURL){
         var vd = document.createElement('video'); vd.src = s.vidURL; vd.controls = true;
         vd.style.cssText = 'width:100%;display:block;margin:0 8px 8px;border-radius:8px'; card.appendChild(vd);
@@ -13762,6 +14105,9 @@ function renderShortVideo(){
       }
       if(s.audURL){ var a = document.createElement('audio'); a.controls = true; a.src = s.audURL; a.style.cssText = 'width:calc(100% - 16px);margin:0 8px 8px'; card.appendChild(a); }
       if(s.audErr){ var ae = document.createElement('div'); ae.className = 'cue'; ae.style.color = 'var(--err-tx)'; ae.textContent = '配音失败：' + s.audErr; card.appendChild(ae); }
+      var ri = document.createElement('button'); ri.textContent = s._irun ? '…插画中' : (s.imgURL ? '↻ 重画插画' : '＋ 生成插画');
+      ri.disabled = !!s._irun || !!w._genImgRunning;
+      ri.onclick = function(){ regenSvImage(i); }; card.appendChild(ri);
       var rg = document.createElement('button'); rg.textContent = s._vrun ? '…生成中' : '↻ 重做此镜';
       rg.disabled = !!s._vrun || !!w._genVidRunning;
       rg.onclick = function(){ regenSvVideo(i); }; card.appendChild(rg);
@@ -13780,6 +14126,8 @@ function renderShortVideo(){
   }
   var sm = $('sv-submode');
   if(sm && document.activeElement !== sm) sm.value = svCurSubMode();
+  var as = $('sv-artstyle');
+  if(as && document.activeElement !== as) as.value = w.artStyle || '写实电影感';
   var gn = $('sv-n'), gs = $('sv-sec');
   if(gn && document.activeElement !== gn) gn.value = String(svShotNOf(w));
   if(gs){
@@ -13791,6 +14139,9 @@ function renderShortVideo(){
     if(document.activeElement !== gs) gs.value = String(svSecOf(w));
   }
   var bA = $('sv-audio'), bV = $('sv-video'), bE = $('sv-export');
+  var bC = $('sv-charref'), bI = $('sv-imgs');
+  if(bC) bC.disabled = !!w._charRefRunning || !!w._splitting;
+  if(bI) bI.disabled = !!w._genImgRunning || !!w._charRefRunning || !!w._splitting;
   if(bA) bA.disabled = !!w._genAudRunning;
   if(bV) bV.disabled = !!w._genVidRunning || !!w._splitting;
   if(bE) bE.disabled = !!w._exporting;
