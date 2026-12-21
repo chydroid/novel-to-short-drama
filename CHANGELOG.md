@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.78] - 2026-12-21
+
+> **修复「导出 ffmpeg 脚本」双击 bat 出错：行尾改 CRLF、内容全 ASCII、URL 里的 % 转义。**
+
+### Fixed
+
+- **双击 `merge_bedtime.bat` 出错 / concat.txt 停在 0 字节**：原来 bat 用纯 LF 行尾 + UTF-8 中文 + `chcp 65001`，Windows cmd 按 CRLF 认行，纯 LF 会让 `echo file 'seg_N.mp4'>>concat.txt` 解析错乱、整段拼接中断。现改为 CRLF 行尾、bat 内全英文（去掉 chcp 65001，输出名 `bedtime_final.mp4`），彻底避开编码坑。
+- **预签名视频 URL 下载失败**：URL 里的 `%` 会被 cmd 当环境变量展开导致地址被截断，导出时统一转义成 `%%`。
+- **工作目录 / 失败不可见**：加 `cd /d "%~dp0"` 定位脚本所在目录；加 `errorlevel` 判断，失败时明确提示「检查 ffmpeg 是否在 PATH、URL 是否过期」。
+
 ## [v2.77] - 2026-12-21
 
 > **修复睡前故事「合成单视频」：从「只导出 ffmpeg 脚本」改为浏览器内真合成 MP4，点按钮直接下载成片。**

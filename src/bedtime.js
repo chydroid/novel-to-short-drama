@@ -1803,33 +1803,48 @@ function exportBedtimeMerge(){
 function exportBedtimeMergeScript(){
   var clips = bedMovieList();
   if(!clips.length){ toast('还没有生成的短视频片段（请先点 ⑤ 生成短视频）'); return; }
+  /* v2.78 修复双击 bat 出错：
+   *   ① 行尾必须 CRLF——cmd.exe 按 \r\n 认行，纯 LF 会让 echo>> 重定向解析错乱、concat.txt 停在 0 字节；
+   *   ② bat 内全 ASCII——去掉 chcp 65001（代码页切换会在无 BOM 的 UTF-8 中文处解析错乱），
+   *      注释/提示/输出名一律英文，彻底避开编码坑；
+   *   ③ URL 里的 % 转义成 %%——预签名 URL 含 % 时 cmd 会当变量展开导致下载失败；
+   *   ④ cd /d %~dp0 定位脚本目录，避免工作目录不同导致找不到片段。 */
+  var OUT = 'bedtime_final.mp4';
+  function batUrl(u){ return String(u).replace(/%/g, '%%'); }
   var sh = [], bat = [];
   sh.push('#!/bin/bash');
-  sh.push('# 睡前故事短视频拼接（Agnes V2.0 音画同步片段，已含同步语音）');
-  sh.push('# 用法：把本脚本与可访问的片段 URL 放同一目录，运行  bash merge_bedtime.sh');
-  bat.push('@echo off'); bat.push('chcp 65001 >nul');
-  bat.push('rem 睡前故事短视频拼接（Agnes V2.0 音画同步片段，已含同步语音）');
-  bat.push('rem 用法：运行  merge_bedtime.bat');
+  sh.push('# Bedtime story clip merge (Agnes clips, voice already included)');
+  sh.push('# Usage: put this script in a folder, run: bash merge_bedtime.sh');
+  sh.push('cd "$(dirname "$0")"');
+  bat.push('@echo off');
+  bat.push('rem Bedtime story clip merge - double click to run');
+  bat.push('cd /d "%~dp0"');
   var files = [];
   clips.forEach(function(u, i){
     var f = 'seg_' + (i + 1) + '.mp4'; files.push(f);
     sh.push('ffmpeg -y -loglevel error -i ' + shQ(u) + ' -c copy ' + f + ' || ffmpeg -y -loglevel error -i ' + shQ(u) + ' ' + f);
-    bat.push('ffmpeg -y -loglevel error -i "' + u + '" -c copy ' + f);
-    bat.push('if errorlevel 1 ffmpeg -y -loglevel error -i "' + u + '" ' + f);
+    bat.push('echo Downloading clip ' + (i + 1) + '/' + clips.length + '...');
+    bat.push('ffmpeg -y -loglevel error -i "' + batUrl(u) + '" -c copy ' + f);
+    bat.push('if errorlevel 1 ffmpeg -y -loglevel error -i "' + batUrl(u) + '" ' + f);
   });
   var concat = files.map(function(f){ return "file '" + f + "'"; }).join('\n');
   sh.push("cat > concat.txt <<'EOF'\n" + concat + "\nEOF");
   bat.push('type nul > concat.txt');
   files.forEach(function(f){ bat.push("echo file '" + f + "'>>concat.txt"); });
-  sh.push('ffmpeg -y -loglevel error -f concat -safe 0 -i concat.txt -c copy 睡前故事_成片.mp4');
-  bat.push('ffmpeg -y -loglevel error -f concat -safe 0 -i concat.txt -c copy 睡前故事_成片.mp4');
-  sh.push('echo 完成：睡前故事_成片.mp4（' + clips.length + ' 段，已含音画同步语音）');
-  bat.push('echo 完成：睡前故事_成片.mp4'); bat.push('pause');
+  bat.push('echo Merging ' + clips.length + ' clips...');
+  sh.push('ffmpeg -y -loglevel error -f concat -safe 0 -i concat.txt -c copy ' + OUT);
+  bat.push('ffmpeg -y -loglevel error -f concat -safe 0 -i concat.txt -c copy ' + OUT);
+  sh.push('echo Done: ' + OUT + ' (' + clips.length + ' clips)');
+  bat.push('if errorlevel 1 (echo FAILED - see error above. Check ffmpeg in PATH and clip URLs not expired.) else (echo Done: ' + OUT + ')');
+  bat.push('pause');
+  /* 关键：bat 用 CRLF 行尾，且以 UTF-8 无 BOM 写出（内容全 ASCII，BOM 有无都不影响） */
+  var batText = bat.join('\r\n') + '\r\n';
   download('merge_bedtime.sh', sh.join('\n'), 'text/plain;charset=utf-8');
-  download('merge_bedtime.bat', bat.join('\n'), 'text/plain;charset=utf-8');
-  var man = { 说明:'睡前故事 V2.0 音画同步片段拼接为单个 mp4', 片段数: clips.length, 片段URL: clips, 输出:'睡前故事_成片.mp4（运行 merge_bedtime.sh / .bat）' };
+  download('merge_bedtime.bat', batText, 'application/octet-stream');
+  var man = { note:'Bedtime clips -> single mp4', clips:clips.length, output:OUT,
+    urls:clips, howto:'Windows: double-click merge_bedtime.bat  |  macOS/Linux: bash merge_bedtime.sh  |  requires ffmpeg in PATH; URLs may expire, re-export if failed.' };
   download('睡前故事_合成清单.json', JSON.stringify(man, null, 2), 'application/json');
-  toast('已导出 ffmpeg 拼接脚本（merge_bedtime.sh / .bat）+ 片段清单');
+  toast('已导出 ffmpeg 拼接脚本（双击 merge_bedtime.bat 即可合成）+ 片段清单');
 }
 
 /* -------- 视图渲染 -------- */
