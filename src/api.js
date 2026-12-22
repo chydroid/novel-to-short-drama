@@ -1179,6 +1179,13 @@ function submitAgnesVideo(body, opts){
   opts = opts || {};
   var max = opts.max || 6;                                   // v2.61：限流时一轮重试要跨过按分钟计的速率窗口，5 次不够 → 6
   var onWait = opts.onWait || function(){};
+  var onCool = opts.onCool || function(){};   /* v2.90：冷却倒计时的 UI 通知钩子 */
+  function waitCool(){
+    if(typeof apiWaitCool !== 'function') return Promise.resolve();
+    var left = (typeof apiCoolLeft === 'function') ? apiCoolLeft() : 0;
+    if(left > 0) onCool(left);
+    return apiWaitCool('');
+  }
   var rnd = opts.rnd || Math.random;                         // v2.62：抖动源可注入（测试确定性）
   var attempt = 0;
   function wait(ms){ return new Promise(function(res){ setTimeout(res, ms); }); }
@@ -1187,7 +1194,9 @@ function submitAgnesVideo(body, opts){
   function jitter(ms){ return Math.round(ms * (0.8 + rnd() * 0.4)); }
   function tryOnce(){
     attempt++;
-    return apiPostAgnes(cfg.agnesBase + '/videos', body).then(function(r){
+    /* v2.90：提交前统一过冷却闸门（小说/短文/睡前故事共用同一截止时间），
+       入口层即使已各自等待过，此处 left=0 直接放行，不会重复等。 */
+    return waitCool().then(function(){ return apiPostAgnes(cfg.agnesBase + '/videos', body); }).then(function(r){
       var j = parseJsonSafe(r.text);
       var vid = (j && (j.video_id || j.id || j.task_id)) || '';
       if(vid){ apiCoolClear(); return vid; }   /* v2.89：提交成功 = 限流窗口已开，解除全应用冷却 */
@@ -1241,6 +1250,10 @@ function genVideo(id){
   }
   state.busy[id] = true; refreshAll();
   return submitAgnesVideo(buildVideoBody(s), {
+    onCool: function(left){
+      var sh = shotById(id);
+      if(sh){ sh['视频状态'] = 'API 限流冷却中（剩余 ' + Math.ceil(left/1000) + 's），将自动继续…'; refreshAll(); }
+    },
     onWait: function(a, backoff, mx, kind){
       var sh = shotById(id);
       if(sh){ sh['视频状态'] = (kind === 'limit' ? '已触发限流' : '队列已满') + '，退避重试中 (' + a + '/' + mx + ')…'; refreshAll(); }

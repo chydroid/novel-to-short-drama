@@ -2,6 +2,16 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.90] - 2026-12-22
+
+> **三条链路限流冷却彻底统一：账号级冷却下沉到 Agnes 唯一出口，小说生成短剧补齐缺口，与短文成片、睡前故事共用同一份冷却状态。**
+
+### Changed
+- 盘点全部提交入口后确认：v2.89 已为短文成片接入 `apiWaitCool`/`apiCoolSet`，睡前故事自 v2.62 就用 `bedCool*`（同一全局 key `LS+'bedcool'`），但**小说生成短剧主流程的 `genVideo`/`genImage`/`genImageCand`/`genAsset` 既不等待冷却、也不写冷却**，仍是缺口。
+- `src/config.js` 的 `apiPostAgnes`（所有 Agnes 图片/视频请求的唯一出口）统一前置 `apiWaitCool`、命中限流写 `apiCoolSet(60000)`、任意成功即 `apiCoolClear()`。一处生效即三条链路行为完全一致，图片与视频共用同一把 Key 的账号级速率窗口也不会互相撞车；全部调用带 `typeof` 守卫，兼容单文件与 vm 单测。
+- `src/api.js` 的 `submitAgnesVideo` 新增 `opts.onCool` 钩子并在提交前统一过冷却闸门；主流程 `genVideo` 传 `onCool` 在状态行显示「API 限流冷却中（剩余 Xs），将自动继续…」，冷却期间保持 `state.busy` 防重复点击。
+- 脚本版本号递增至 `?v=2.90`。新增 `_test_cool_all.js` 真机浏览器专项测试（13 条）：验证主流程限流落盘后 `apiCoolLeft()` 与 `bedCoolLeft()` 互通、冷却期内三链路同步零提交、窗口过后全部自动恢复、任一成功解除冷却。
+
 ## [v2.89] - 2026-12-22
 
 > **确认并加固「重做此镜」：账号级限流冷却覆盖短文成片链路、查询自适应避开限流端点、修复批量提交后按钮卡死。**

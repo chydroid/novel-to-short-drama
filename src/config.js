@@ -162,14 +162,29 @@ function ak(){
    429/503/队列满由 api.js 的 submitAgnesVideo 做退避重试，职责不重叠。 */
 function apiPostAgnes(url, body, tries){
   tries = tries || 0;
-  var key = ak();
-  return apiPost(url, key, body).then(function(r){
-    var badKey = (r.status === 401 || r.status === 403);
-    /* 已试过 tries+1 把、且还有下一把可换时才重发（原来 tries < length 会多打一次无效请求） */
-    if(badKey && (tries + 1) < Math.max(1, keyList().length)){
-      return apiPostAgnes(url, body, tries + 1);
-    }
-    return r;
+  /* v2.90：账号级 API 限流冷却下沉到所有 Agnes 请求的唯一出口。
+     小说生成短剧（设定图/分镜图/候选图/视频）、短文成片（角色图/插画/视频）、
+     睡前故事（插画/视频）全部经此发请求，因此一处生效即三条链路行为完全一致：
+     共用同一份全局截止时间 LS+'bedcool'（与 bedCool* 完全兼容）——
+     冷却期内先等待再发，绝不硬撞窗口；任意一次成功即解除；命中限流延长 60s。
+     限流是账号维度而非故事维度，图片与视频共用同一把 Key 的速率窗口，不能各管各的。 */
+  var cool = (typeof apiWaitCool === 'function') ? apiWaitCool('') : Promise.resolve();
+  return cool.then(function(){
+    var key = ak();
+    return apiPost(url, key, body).then(function(r){
+      var limited = (typeof isApiLimitErr === 'function') && isApiLimitErr(r, r.text);
+      if(limited){
+        if(typeof apiCoolSet === 'function') apiCoolSet(60000);
+      }else if(r.status >= 200 && r.status < 300){
+        if(typeof apiCoolClear === 'function') apiCoolClear();
+      }
+      var badKey = (r.status === 401 || r.status === 403);
+      /* 已试过 tries+1 把、且还有下一把可换时才重发（原来 tries < length 会多打一次无效请求） */
+      if(badKey && (tries + 1) < Math.max(1, keyList().length)){
+        return apiPostAgnes(url, body, tries + 1);
+      }
+      return r;
+    });
   });
 }
 /* ---------- 并发任务池（对标 moyin-creator 的 multi-task parallel queue） ----------
