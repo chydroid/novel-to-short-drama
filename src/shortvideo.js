@@ -957,7 +957,7 @@ function pollSvShot(i){
         if(state.shortvidId !== myId){ stopSvPoll(i); return; }
         if(r.status >= 400){
           if(isApiLimitErr(r, r.text)){ stopSvPoll(i); svPollers[i] = setInterval(tick, Math.min(15000, Math.max(8000, retryAfterMs(r, 0)))); return; }
-          if(tries > 3){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + '）'; renderShortVideo(); }
+          if(tries > 3){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + agnesQueryRoot() + '）' + agnesQueryErr(r); renderShortVideo(); }
           return;
         }
         var j = parseJsonSafe(r.text), st = pickStatus(j);
@@ -984,7 +984,10 @@ function resumeSvPolls(){
   var w = state.shortvid;
   if(!w || !w.shots || !hasAgnesKey()) return;
   w.shots.forEach(function(s, i){
-    if(s.taskId && (s.vstat === '排队中' || s.vstat === '生成中') && !svPollers[i]) pollSvShot(i);
+    /* v2.88：服务端其实已生成成功、只是被瞬时 4xx 误判失败的任务，刷新后自动重查找回成品
+       （有 taskId、无成品、错误是查询失败）；绝不重新提交，避免重复计费。 */
+    if(s.taskId && !s.vidURL && (s.vstat === '排队中' || s.vstat === '生成中' ||
+       /查询失败/.test(String(s.vidErr || ''))) && !svPollers[i]) pollSvShot(i);
   });
 }
 function genSvVideos(){

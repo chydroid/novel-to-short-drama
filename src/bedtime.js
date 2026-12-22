@@ -1364,7 +1364,7 @@ function pollBedVshot(i){
             }
             return;
           }
-          if(tries > 3){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + '）'; renderBedtime(); }
+          if(tries > 3){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + agnesQueryRoot() + '）' + agnesQueryErr(r); renderBedtime(); }
           return;
         }
         var j = parseJsonSafe(r.text), st = pickStatus(j);
@@ -1392,7 +1392,9 @@ function resumeBedVshotPolls(){
   var bt = state.bedtime;
   if(!bt || !bt.vshots || !hasAgnesKey()) return;
   bt.vshots.forEach(function(v, i){
-    if(v.taskId && (v.vstat === '排队中' || v.vstat === '生成中') && !bedPollers[i]) pollBedVshot(i);
+    /* v2.88：同短文——瞬时查询失败的任务，刷新后自动重查找回成品，不重复提交。 */
+    if(v.taskId && !v.vidURL && (v.vstat === '排队中' || v.vstat === '生成中' ||
+       /查询失败/.test(String(v.vidErr || ''))) && !bedPollers[i]) pollBedVshot(i);
   });
 }
 /* ⑤ 生成短视频：故事变了/没拆过 → 先按完整故事拆镜，再逐镜生成 */

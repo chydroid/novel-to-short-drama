@@ -46,6 +46,14 @@ function apiPost(url, key, body){
   }).then(function(r){ return r.text().then(function(t){ return { status:r.status, text:t, headers:hdrObj(r.headers) }; }); });
 }
 function parseJsonSafe(t){ try{ return JSON.parse(t); }catch(e){ return null; } }
+/* 查询失败的诊断摘要：把服务端真实原因带进错误信息，避免只显示 HTTP 状态码而无法定位。 */
+function agnesQueryErr(r){
+  try{
+    var j = parseJsonSafe(r && r.text), m = agnesErrMsg(j, r);
+    if(m) return ' — ' + String(m).slice(0, 160);
+  }catch(e){}
+  return '';
+}
 /* v2.87：统一视频任务查询。主路径 GET /agnesapi?video_id=...&model_name=...；
    若返回 404（部分网关 /agnesapi 与 /v1/videos 的 ID 体系/路由不一致），回退到
    OpenAI 兼容的 GET /v1/videos/{id}（同一任务服务，返回 status + metadata.url）。
@@ -55,9 +63,14 @@ function agnesQueryVideo(videoId){
   var q = agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId)
         + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash');
   return apiGet(q, key).then(function(r){
-    if(r.status === 404){
+    /* v2.88：/agnesapi 有查询频率限制（实测 21 镜并发轮询时 16/21 返回 429，
+       也可能返回 400），而 OpenAI 兼容的 GET /v1/videos/{id} 实测连续 40 次全 200、
+       无限流，且返回 status + metadata.url。任何 4xx 都回退到这个端点，避免瞬时
+       限流被误判成永久失败；两次请求复用同一把 Key，防止多 Key 轮换跨账号查询。 */
+    if(r.status >= 400){
       var base = String(cfg.agnesBase || '').trim().replace(/\/+$/,'');
-      if(base) return apiGet(base + '/videos/' + encodeURIComponent(videoId), key);
+      if(base) return apiGet(base + '/videos/' + encodeURIComponent(videoId), key)
+        .then(function(b){ b._queryFallback = r.status; return b; });
     }
     return r;
   });
@@ -1049,7 +1062,7 @@ function startPoll(id){
       .then(function(r){
         /* 查询接口本身报错（鉴权/参数/未找到）：ak() 每次轮换 Key，故给几次重试，仍不过再判失败 */
         if(r.status >= 400){
-          if(tries > 3){ stopPoll(id); patchShot(id, { 视频状态:'失败', 错误信息:('查询失败 HTTP ' + r.status + ' ' + (r.text || '').slice(0,160)).slice(0,300), 更新时间:nowStr() }); }
+          if(tries > 3){ stopPoll(id); patchShot(id, { 视频状态:'失败', 错误信息:('查询失败 HTTP ' + r.status + ' @' + agnesQueryRoot() + agnesQueryErr(r)).slice(0,300), 更新时间:nowStr() }); }
           return;
         }
         var j = parseJsonSafe(r.text);
