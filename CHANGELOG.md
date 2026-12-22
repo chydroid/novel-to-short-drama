@@ -2,6 +2,17 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.87] - 2026-12-22
+
+> **加固「视频失败：查询失败（HTTP 404）」：配置自愈 + 脚本强刷版本号 + 查询端点 404 回退，彻底消除跨站查询与浏览器缓存导致的旧代码残留。**
+
+### Fixed
+- 复现排查：用户 15:51 重测仍 404；实测其失败任务 ID 在 `apihub.agnes-ai.cn/agnesapi?video_id=...&model_name=agnes-video-2.5-flash` 返回 **200 completed**（视频其实早已生成成功，含 mp4 地址），证明 404 来自查询发往国际站——`agnesQueryRoot()` 未在浏览器生效（旧 `config.js` 缓存 / 旧标签页）。
+- `loadCfg()` 加载即自愈：若 `cfg.agnesQuery` 与 `agnesBase` 跨站，自动校正为同源并写回 localStorage，即使旧代码直读 `cfg.agnesQuery` 也不会再打错站点；同源配置不产生多余写盘。
+- 新增统一查询 `agnesQueryVideo(videoId)`：所有视频轮询（短文成片 / 睡前故事 / 主流程）与连通性自检共用；主路径 `/agnesapi?video_id=...&model_name=...`，返回 404 时自动回退 OpenAI 兼容的 `GET /v1/videos/{id}`（实测返回 `status` + `metadata.url`，`pickVideoUrl` 已支持）；两次请求复用同一把 Key，避免多 Key 轮换跨账号查询。
+- HTML 全部 15 个 `<script src>` 加 `?v=2.87` 破坏浏览器缓存；`build.mjs` 正则兼容带 query 的 src。
+- 新增回归 `_test_agnesquery.js`（12 条）：覆盖配置自愈、查询 URL、404 回退、同 Key 复用、限流不回退、版本号与构建正则。
+
 ## [v2.86] - 2026-12-21
 
 > **修复「视频失败：查询失败（HTTP 404）」：提交走中国站、查询却跑国际站，任务不互通导致全部视频失败。**

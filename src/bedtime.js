@@ -1058,7 +1058,7 @@ function pollAgnesClip(videoId){
     var tick = function(){
       tries++;
       if(tries > 240){ reject(new Error('轮询超时（超过 12 分钟）。视频任务可能仍在后台生成，请稍后重试或查询，不要立即重复提交')); return; }
-      apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+      agnesQueryVideo(videoId)
         .then(function(r){
           var j = parseJsonSafe(r.text), st = pickStatus(j);
           if(st === 'completed' || st === 'succeeded' || st === 'success'){
@@ -1351,7 +1351,7 @@ function pollBedVshot(i){
     if(!cur || !cur.taskId){ stopBedVshotPoll(i); return; }
     tries++;
     if(tries > 240){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '轮询超时（超过 12 分钟）'; renderBedtime(); return; }
-    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(cur.taskId) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    agnesQueryVideo(cur.taskId)
       .then(function(r){
         if(state.bedtimeId !== myId){ stopBedVshotPoll(i); return; }
         if(r.status >= 400){

@@ -4,8 +4,7 @@ function testAgnes(){
   box.className = 'result show'; box.textContent = '测试中…';
   readSettings();
   if(!hasAgnesKey()){ box.className='result show bad'; box.textContent='请先填 Agnes API Key'; return; }
-  var url = agnesQueryRoot() + '/agnesapi?video_id=__connect_test__&model_name=agnes-video-2.5-flash';
-  apiGet(url, ak()).then(function(r){
+  agnesQueryVideo('__connect_test__').then(function(r){
     var j = parseJsonSafe(r.text);
     if(r.status === 401 || r.status === 403){
       box.className = 'result show bad'; box.textContent = '网络通了，但 API Key 不被接受（HTTP ' + r.status + '）。请检查 Key。';

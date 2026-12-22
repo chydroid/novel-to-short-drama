@@ -13,7 +13,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const HTML = resolve(__dirname, 'novel-to-drama-studio.html');
 let html = readFileSync(HTML, 'utf8');
 
-const re = /<script src="(src\/[^"]+)"><\/script>/g;
+const re = /<script src="(src\/[^"?]+)(?:\?[^"]*)?"><\/script>/g;
 let m, n = 0;
 const out = [];
 let last = 0;

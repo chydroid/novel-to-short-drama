@@ -86,6 +86,15 @@ function loadCfg(){
     var raw = localStorage.getItem(pk('cfg'));
     if(raw){ var o = JSON.parse(raw); for(var k in o){ if(k in cfg) cfg[k] = o[k]; } }
   }catch(e){}
+  /* v2.87：老配置缺 agnesQuery 键时默认国际站，与 agnesBase(中国站) 分裂 → 查询 404。
+     加载即自愈：把跨站的 cfg.agnesQuery 校正为同源并落盘，杜绝配置分裂（含旧缓存 JS 直读 cfg 的场景）。 */
+  try{
+    var root = agnesQueryRoot();
+    if(root && cfg.agnesQuery !== root){
+      cfg.agnesQuery = root;
+      localStorage.setItem(pk('cfg'), JSON.stringify(cfg));
+    }
+  }catch(e){}
 }
 /* v2.86：查询根地址必须与提交根地址(agnesBase)同源。
    官方架构：agnesBase 带 /v1（提交 POST /v1/videos），查询根不带 /v1（GET /agnesapi）——

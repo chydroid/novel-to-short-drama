@@ -46,6 +46,22 @@ function apiPost(url, key, body){
   }).then(function(r){ return r.text().then(function(t){ return { status:r.status, text:t, headers:hdrObj(r.headers) }; }); });
 }
 function parseJsonSafe(t){ try{ return JSON.parse(t); }catch(e){ return null; } }
+/* v2.87：统一视频任务查询。主路径 GET /agnesapi?video_id=...&model_name=...；
+   若返回 404（部分网关 /agnesapi 与 /v1/videos 的 ID 体系/路由不一致），回退到
+   OpenAI 兼容的 GET /v1/videos/{id}（同一任务服务，返回 status + metadata.url）。
+   两次请求共用同一把 Key（ak() 只调一次），避免多 Key 轮换下跨账号查任务造成 404。 */
+function agnesQueryVideo(videoId){
+  var key = ak();
+  var q = agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId)
+        + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash');
+  return apiGet(q, key).then(function(r){
+    if(r.status === 404){
+      var base = String(cfg.agnesBase || '').trim().replace(/\/+$/,'');
+      if(base) return apiGet(base + '/videos/' + encodeURIComponent(videoId), key);
+    }
+    return r;
+  });
+}
 
 /* --- 图片：agnes-image-2.5-flash --- */
 /* 一致性关键：把角色 / 场景设定卡同时作为「文字锚点」和「图片参考」注入每一镜 */
@@ -1029,7 +1045,7 @@ function startPoll(id){
     if(!s || !s['任务ID']){ stopPoll(id); return; }
     tries++;
     if(tries > 240){ stopPoll(id); patchShot(id, { 视频状态:'失败', 错误信息:'轮询超时（超过 12 分钟）', 更新时间:nowStr() }); return; }
-    apiGet(agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(s['任务ID']) + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash'), ak())
+    agnesQueryVideo(s['任务ID'])
       .then(function(r){
         /* 查询接口本身报错（鉴权/参数/未找到）：ak() 每次轮换 Key，故给几次重试，仍不过再判失败 */
         if(r.status >= 400){
