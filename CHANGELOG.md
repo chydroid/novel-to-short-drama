@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.89] - 2026-12-22
+
+> **确认并加固「重做此镜」：账号级限流冷却覆盖短文成片链路、查询自适应避开限流端点、修复批量提交后按钮卡死。**
+
+### Fixed
+- 排查结论：「重做此镜」状态机本身能正确走完「生成中 → 退避重试 → 失败/完成」，用户看到的 `API 速率限制：视频队列已满 (request id: …)` 来自 `submitAgnesVideo` 6 次退避耗尽，是**提交侧账号级限流**，且该镜 `taskId` 为空（服务端未创建任务，不会重复计费）。
+- 根因：睡前故事自 v2.62 就有账号级冷却 `bedCoolSet`（全局 key `LS+'bedcool'`），但短文成片链路完全不认，撞限流后不写冷却、点「重做此镜」立刻再发 6 次被拒请求；同时 21 镜并发轮询持续打 `/agnesapi` 刷新账号级 QPS 窗口，连带把提交打满。
+- `src/api.js` 新增全应用共享的 `apiCoolUntilRaw/apiCoolLeft/apiCoolSet/apiCoolClear/apiWaitCool`，与 `bedCool*` 共用同一个全局 key；`submitAgnesVideo` 限流最终失败写 60s 冷却、提交成功即解除。
+- `agnesQueryVideo` 自适应避让：`/agnesapi` 一旦限流，60s 内所有轮询直走无限流的 `GET /v1/videos/{id}`，到期自动试探恢复，不再持续刷限流窗口。
+- `src/shortvideo.js`：`regenSvVideo` 与 `genSvVideos` 提交前 `apiWaitCool` 倒计时自动等待，失败写冷却，入口补 `stopSvPoll(i)` 与异常兜底 catch；修复批量⑤成功后 `s._vrun` 未复位导致「↻ 重做此镜」按钮卡在「…生成中」且禁用的缺陷。
+- 脚本版本号递增至 `?v=2.89`。新增 `_test_regen.js` 真机浏览器专项测试（22 条，覆盖成功/限流失败/冷却等待/批量复位），`_test_agnesquery.js` 增至 16 条。
+
 ## [v2.88] - 2026-12-22
 
 > **修复「查询失败（HTTP 400）」：任何查询 4xx 都回退到无限流的 OpenAI 兼容端点，并让已被误判失败的任务在刷新后自动找回成品。**

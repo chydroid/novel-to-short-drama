@@ -1017,19 +1017,33 @@ function genSvVideos(){
     var i = plan[k], s = w.shots[i];
     s._vrun = true; s.vidErr = '';
     w.videoStatus = '视频生成中…（第 ' + (i + 1) + ' 镜，' + (k + 1) + '/' + plan.length + '）'; renderShortVideo();
-    submitAgnesVideo(svVideoBody(s), {
-      onWait:function(a, backoff, mx, kind){
-        var cw = state.shortvid;
-        cw.videoStatus = (kind === 'limit' ? '已触发 API 限流' : '队列已满') + '，退避重试中（' + a + '/' + mx + '）…'; renderShortVideo();
-      }
-    }).then(function(vid){
-      if(state.shortvidId !== myId) return;
-      s.taskId = vid; s.vstat = '排队中'; saveSvWork(w); pollSvShot(i);
-      done++; renderShortVideo(); next(k + 1);
+    /* v2.89：账号级限流冷却（与睡前故事共用 LS+'bedcool'），撞窗口后自动等过再继续，不硬发 */
+    apiWaitCool('第 ' + (i + 1) + ' 镜', function(left){
+      w.videoStatus = '第 ' + (i + 1) + ' 镜：API 限流冷却中（剩余 ' + Math.ceil(left/1000) + 's），将自动继续…'; renderShortVideo();
+    }).then(function(){
+      if(state.shortvidId !== myId){ s._vrun = false; return; }
+      return submitAgnesVideo(svVideoBody(s), {
+        onWait:function(a, backoff, mx, kind){
+          var cw = state.shortvid;
+          cw.videoStatus = (kind === 'limit' ? '已触发 API 限流' : '队列已满') + '，退避重试中（' + a + '/' + mx + '）…'; renderShortVideo();
+        }
+      }).then(function(vid){
+        s._vrun = false;   /* v2.89：修复批量成功后 _vrun 未复位，导致「重做此镜」按钮卡在生成中 */
+        if(state.shortvidId !== myId) return;
+        s.taskId = vid; s.vstat = '排队中'; saveSvWork(w); pollSvShot(i);
+        done++; renderShortVideo(); next(k + 1);
+      }).catch(function(e){
+        s._vrun = false;
+        if(state.shortvidId !== myId) return;
+        console.error(e); s.vstat = '失败'; s.vidErr = guessCorsMsg(e); bad++;
+        if(isApiLimitErr(null, s.vidErr)) apiCoolSet(60000);
+        renderShortVideo(); next(k + 1);
+      });
     }).catch(function(e){
       s._vrun = false;
       if(state.shortvidId !== myId) return;
       console.error(e); s.vstat = '失败'; s.vidErr = guessCorsMsg(e); bad++;
+      if(isApiLimitErr(null, s.vidErr)) apiCoolSet(60000);
       renderShortVideo(); next(k + 1);
     });
   }
@@ -1042,24 +1056,40 @@ function regenSvVideo(i){
   if(!hasAgnesKey()){ toast('未配置 Agnes Key'); return; }
   if(guardBudget()) return;
   if(s._vrun || w._genVidRunning){ toast('这一镜生成中，请稍候…'); return; }
+  stopSvPoll(i);   /* v2.89：先停掉该镜可能存在的在途轮询，避免与重做后的新任务竞态 */
   s._vrun = true; s.vidErr = ''; s.taskId = ''; s.vstat = '未生成'; s.vidURL = '';
   w.videoStatus = '正在提交第 ' + (i + 1) + ' 镜视频…'; renderShortVideo();
-  submitAgnesVideo(svVideoBody(s), {
-    onWait:function(a, backoff, mx, kind){
-      var cw = state.shortvid; if(!cw) return;
-      cw.videoStatus = '第 ' + (i + 1) + ' 镜退避重试中（' + a + '/' + mx + '）…'; renderShortVideo();
-    }
-  }).then(function(vid){
-    s._vrun = false;
-    if(state.shortvidId !== myId) return;
-    s.taskId = vid; s.vstat = '排队中'; saveSvWork(w); pollSvShot(i);
-    w.videoStatus = '第 ' + (i + 1) + ' 镜已提交，等待生成…'; renderShortVideo();
-  }).catch(function(e){
+  /* v2.89：仍在账号级限流冷却期 → 倒计时自动等到点再提交，不拿去撞窗口 */
+  apiWaitCool('重做第 ' + (i + 1) + ' 镜', function(left){
+    w.videoStatus = '重做第 ' + (i + 1) + ' 镜：API 限流冷却中（剩余 ' + Math.ceil(left/1000) + 's），将自动继续…'; renderShortVideo();
+  }).then(submitOne).catch(function(e){
+    /* 兜底：任何同步异常（如 svVideoBody 构造失败）也不能让按钮永远卡在「…生成中」 */
     s._vrun = false;
     if(state.shortvidId !== myId) return;
     console.error(e); s.vstat = '失败'; s.vidErr = guessCorsMsg(e);
-    w.videoStatus = '第 ' + (i + 1) + ' 镜失败：' + s.vidErr; renderShortVideo(); toast('第 ' + (i + 1) + ' 镜失败：' + s.vidErr);
+    if(isApiLimitErr(null, s.vidErr)) apiCoolSet(60000);
+    w.videoStatus = '第 ' + (i + 1) + ' 镜失败：' + s.vidErr; renderShortVideo();
   });
+  function submitOne(){
+    if(state.shortvidId !== myId){ s._vrun = false; return; }
+    return submitAgnesVideo(svVideoBody(s), {
+      onWait:function(a, backoff, mx, kind){
+        var cw = state.shortvid; if(!cw) return;
+        cw.videoStatus = '第 ' + (i + 1) + ' 镜退避重试中（' + a + '/' + mx + '）…'; renderShortVideo();
+      }
+    }).then(function(vid){
+      s._vrun = false;
+      if(state.shortvidId !== myId) return;
+      s.taskId = vid; s.vstat = '排队中'; saveSvWork(w); pollSvShot(i);
+      w.videoStatus = '第 ' + (i + 1) + ' 镜已提交，等待生成…'; renderShortVideo();
+    }).catch(function(e){
+      s._vrun = false;
+      if(state.shortvidId !== myId) return;
+      console.error(e); s.vstat = '失败'; s.vidErr = guessCorsMsg(e);
+      if(isApiLimitErr(null, s.vidErr)) apiCoolSet(60000);
+      w.videoStatus = '第 ' + (i + 1) + ' 镜失败：' + s.vidErr; renderShortVideo(); toast('第 ' + (i + 1) + ' 镜失败：' + s.vidErr);
+    });
+  }
 }
 
 /* -------- 时间轴：字幕 / 音频 / 视频统一口径 -------- */

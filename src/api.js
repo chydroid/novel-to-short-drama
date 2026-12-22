@@ -60,17 +60,27 @@ function agnesQueryErr(r){
    两次请求共用同一把 Key（ak() 只调一次），避免多 Key 轮换下跨账号查任务造成 404。 */
 function agnesQueryVideo(videoId){
   var key = ak();
+  /* v2.89：OpenAI 兼容的 GET /v1/videos/{id} 实测连续 40 次全 200、无限流，且返回
+     status + metadata.url（pickStatus/pickVideoUrl 完全兼容）。任何 4xx 都回退到它，
+     两次请求复用同一把 Key，防止多 Key 轮换跨账号查询。 */
+  function queryV1(st){
+    var base = String(cfg.agnesBase || '').trim().replace(/\/+$/,'');
+    if(!base) return null;
+    return apiGet(base + '/videos/' + encodeURIComponent(videoId), key)
+      .then(function(b){ if(st) b._queryFallback = st; return b; });
+  }
+  /* v2.89 自适应避让：/agnesapi 一旦返回限流，60s 内所有轮询直接走无限流端点，
+     避免 21 镜并发轮询持续刷 /agnesapi 的账号级 QPS 窗口——那会连带把「提交」打满，
+     表现为「视频队列已满」。60s 后自动试探回 /agnesapi；恢复则继续用原主路径。 */
+  if(Date.now() < (agnesQueryVideo._preferV1Until || 0)){
+    return queryV1(0) || Promise.resolve({ status:0, text:'' });
+  }
   var q = agnesQueryRoot() + '/agnesapi?video_id=' + encodeURIComponent(videoId)
         + '&model_name=' + encodeURIComponent(cfg.vidModel || 'agnes-video-2.5-flash');
   return apiGet(q, key).then(function(r){
-    /* v2.88：/agnesapi 有查询频率限制（实测 21 镜并发轮询时 16/21 返回 429，
-       也可能返回 400），而 OpenAI 兼容的 GET /v1/videos/{id} 实测连续 40 次全 200、
-       无限流，且返回 status + metadata.url。任何 4xx 都回退到这个端点，避免瞬时
-       限流被误判成永久失败；两次请求复用同一把 Key，防止多 Key 轮换跨账号查询。 */
     if(r.status >= 400){
-      var base = String(cfg.agnesBase || '').trim().replace(/\/+$/,'');
-      if(base) return apiGet(base + '/videos/' + encodeURIComponent(videoId), key)
-        .then(function(b){ b._queryFallback = r.status; return b; });
+      if(isApiLimitErr(r, r.text)) agnesQueryVideo._preferV1Until = Date.now() + 60000;
+      return queryV1(r.status) || r;
     }
     return r;
   });
@@ -1092,6 +1102,36 @@ function startPoll(id){
   pollers[id] = setInterval(tick, 3500);
   tick();
 }
+/* v2.89：账号级「API 限流冷却」提升为全应用共享。v2.62 的 bedCool* 只保护睡前故事，
+   短文成片链路完全不认：睡前故事撞限流写了冷却、短文仍硬发 6 次被拒请求；短文撞限流
+   也不写冷却，用户点「重做此镜」立刻再撞窗口 → 一直「视频队列已满」。
+   两条链路共用同一个全局 key LS+'bedcool'（与老版本完全兼容），读写同一份截止时间。 */
+function apiCoolUntilRaw(){
+  try{ return Number(localStorage.getItem(LS + 'bedcool')) || 0; }catch(e){ return 0; }
+}
+function apiCoolLeft(){
+  var left = apiCoolUntilRaw() - Date.now();
+  return left > 0 ? left : 0;
+}
+function apiCoolSet(ms){
+  var until = Math.max(Date.now() + (Number(ms) || 0), apiCoolUntilRaw());
+  try{
+    if(typeof lsSet === 'function') lsSet(LS + 'bedcool', String(until), { warn:false });
+    else localStorage.setItem(LS + 'bedcool', String(until));
+  }catch(e){}
+}
+function apiCoolClear(){
+  try{
+    if(typeof lsSet === 'function') lsSet(LS + 'bedcool', '0', { warn:false });
+    else localStorage.setItem(LS + 'bedcool', '0');
+  }catch(e){}
+}
+function apiWaitCool(msg, onTick){
+  var left = apiCoolLeft();
+  if(!left) return Promise.resolve();
+  if(typeof onTick === 'function') onTick(left);
+  return new Promise(function(res){ setTimeout(res, left); });
+}
 /* v2.62：统一「限流」判定——视频提交退避策略、睡前故事批量冷却/早停、插画重试
  * 共用同一处词表。v2.61 的教训：api.js 与 bedtime.js 各写一套正则，词表一分叉就出现
  * 「视频链路认得中文限流、插画链路不认」的半修复状态。 */
@@ -1150,7 +1190,7 @@ function submitAgnesVideo(body, opts){
     return apiPostAgnes(cfg.agnesBase + '/videos', body).then(function(r){
       var j = parseJsonSafe(r.text);
       var vid = (j && (j.video_id || j.id || j.task_id)) || '';
-      if(vid) return vid;
+      if(vid){ apiCoolClear(); return vid; }   /* v2.89：提交成功 = 限流窗口已开，解除全应用冷却 */
       /* 永久 HTTP 校验错误（size/images/audios 超限等）：不重试，原样抛 HTTP 错误 */
       if(r.status >= 400 && !isRetryableVideoErr(r, r.text)){
         throw new Error('HTTP ' + r.status + ' ' + agnesErrMsg(j, r));
@@ -1171,6 +1211,7 @@ function submitAgnesVideo(body, opts){
       /* 已达上限或非瞬时：透传服务端真实原因；限流类附行动指引 */
       var msg = agnesErrMsg(j, r);
       if(isApiLimitErr(r, r.text)){
+        apiCoolSet(60000);   /* v2.89：账号级限流冷却，两条视频链路共享，避免立刻重做再撞窗口 */
         throw new Error('API 速率限制：' + msg + '。免费账号有速率限额，请等待 1-2 分钟后重试（不会重复计费），或升级 Token Plan');
       }
       throw new Error('视频提交失败：' + msg);
