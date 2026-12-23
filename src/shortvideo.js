@@ -932,6 +932,10 @@ function svPollVideo(videoId){
           if(st === 'failed' || st === 'error' || st === 'canceled' || st === 'cancelled' || st === 'aborted'){
             reject(new Error((j && (j.error || j.message)) ? JSON.stringify(j.error || j.message) : (r.text || '').slice(0, 160))); return;
           }
+          /* v2.91：全部 Key 都查不到还硬等 12 分钟没有意义——按类给重试额度后判死 */
+          if(r.status >= 400 && !isApiLimitErr(r, r.text) && tries > queryFailTries(r, r.text)){
+            reject(new Error('查询失败（HTTP ' + r.status + ' @' + (r._queryUrl || agnesQueryRoot()) + '）' + agnesQueryErr(r))); return;
+          }
           setTimeout(tick, isApiLimitErr(r, r.text) ? Math.min(15000, Math.max(8000, retryAfterMs(r, 0))) : 3500);
         })
         .catch(function(e){ if(tries > 3) reject(e); else setTimeout(tick, 3500); });
@@ -950,14 +954,18 @@ function pollSvShot(i){
     if(state.shortvidId !== myId){ stopSvPoll(i); return; }
     var cur = state.shortvid.shots[i];
     if(!cur || !cur.taskId){ stopSvPoll(i); return; }
+    var qid = cur.taskId;
     tries++;
     if(tries > 240){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '轮询超时（超过 12 分钟）'; renderShortVideo(); return; }
-    agnesQueryVideo(cur.taskId)
+    agnesQueryVideo(qid)
       .then(function(r){
         if(state.shortvidId !== myId){ stopSvPoll(i); return; }
+        /* v2.91：重做已换掉任务 → 旧任务的迟到响应直接丢弃，不许覆盖新任务状态
+           （曾有「重做刚提交成功、旧轮询把失败写回来」的竞态） */
+        if(cur.taskId !== qid){ stopSvPoll(i); return; }
         if(r.status >= 400){
           if(isApiLimitErr(r, r.text)){ stopSvPoll(i); svPollers[i] = setInterval(tick, Math.min(15000, Math.max(8000, retryAfterMs(r, 0)))); return; }
-          if(tries > 3){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + agnesQueryRoot() + '）' + agnesQueryErr(r); renderShortVideo(); }
+          if(tries > queryFailTries(r, r.text)){ stopSvPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + (r._queryUrl || agnesQueryRoot()) + '）' + agnesQueryErr(r); renderShortVideo(); }
           return;
         }
         var j = parseJsonSafe(r.text), st = pickStatus(j);

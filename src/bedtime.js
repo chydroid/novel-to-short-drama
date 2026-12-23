@@ -1072,6 +1072,10 @@ function pollAgnesClip(videoId){
                Retry-After 就照办，封顶 15s）——轮询不计费，没必要在速率窗口内连打；
                任务本身还在后台跑，恢复后自然取到成品 */
             var limited = isApiLimitErr(r, r.text);
+            /* v2.91：全部 Key 都查不到还硬等 12 分钟没有意义——按类给重试额度后判死 */
+            if(r.status >= 400 && !limited && tries > queryFailTries(r, r.text)){
+              reject(new Error('查询失败（HTTP ' + r.status + ' @' + (r._queryUrl || agnesQueryRoot()) + '）' + agnesQueryErr(r))); return;
+            }
             setTimeout(tick, limited ? Math.min(15000, Math.max(8000, retryAfterMs(r, 0))) : 3500);
           }
         })
@@ -1351,9 +1355,12 @@ function pollBedVshot(i){
     if(!cur || !cur.taskId){ stopBedVshotPoll(i); return; }
     tries++;
     if(tries > 240){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '轮询超时（超过 12 分钟）'; renderBedtime(); return; }
-    agnesQueryVideo(cur.taskId)
+    var qid = cur.taskId;
+    agnesQueryVideo(qid)
       .then(function(r){
         if(state.bedtimeId !== myId){ stopBedVshotPoll(i); return; }
+        /* v2.91：重做已换掉任务 → 旧任务的迟到响应直接丢弃，不许覆盖新任务状态 */
+        if(cur.taskId !== qid){ stopBedVshotPoll(i); return; }
         if(r.status >= 400){
           /* v2.62：查询被限流——任务还在后台跑，不计失败、放慢节奏继续等
              （原来 3 次 429 就把在途镜标成「失败」，用户只能整镜重做，白等一场） */
@@ -1364,7 +1371,7 @@ function pollBedVshot(i){
             }
             return;
           }
-          if(tries > 3){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + agnesQueryRoot() + '）' + agnesQueryErr(r); renderBedtime(); }
+          if(tries > queryFailTries(r, r.text)){ stopBedVshotPoll(i); cur.vstat = '失败'; cur.vidErr = '查询失败（HTTP ' + r.status + ' @' + (r._queryUrl || agnesQueryRoot()) + '）' + agnesQueryErr(r); renderBedtime(); }
           return;
         }
         var j = parseJsonSafe(r.text), st = pickStatus(j);

@@ -172,6 +172,7 @@ function apiPostAgnes(url, body, tries){
   return cool.then(function(){
     var key = ak();
     return apiPost(url, key, body).then(function(r){
+      apiPostAgnes.lastKey = key;   /* v2.91：记录本次实际使用的 Key，供 submitAgnesVideo 记任务归属 */
       var limited = (typeof isApiLimitErr === 'function') && isApiLimitErr(r, r.text);
       if(limited){
         if(typeof apiCoolSet === 'function') apiCoolSet(60000);
