@@ -14064,6 +14064,27 @@ function svDrawSubtitle(ctx, text, W, H){
   }
   ctx.restore();
 }
+/* v2.93：本地媒体代理——Agnes 视频直链不带 CORS 头，<video> 能播但 canvas 读不了像素，
+ * 经本机代理 /media?url= 转发并补 Access-Control-Allow-Origin 后即可在浏览器内烧录字幕。
+ * 默认 127.0.0.1:8787；若 cfg.agnesBase 指向别的本地代理端口则自动跟随；线上页 / 非本地配置不变。 */
+function svMediaProxyBase(){
+  var b = String((typeof cfg !== 'undefined' && cfg.agnesBase) || '').trim();
+  if(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/i.test(b)){
+    return b.replace(/\/v1.*$/i,'').replace(/\/+$/,'');
+  }
+  return 'http://127.0.0.1:8787';
+}
+function svProxyMediaUrl(u){
+  var s = String(u || '').trim();
+  if(!/^https?:\/\//i.test(s) || s.indexOf('/media?url=') >= 0) return s;
+  if(/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/media(\?|$)/i.test(s)) return s;
+  return svMediaProxyBase() + '/media?url=' + encodeURIComponent(s);
+}
+function svMediaProxyAlive(){
+  if(typeof fetch !== 'function') return Promise.resolve(false);
+  return fetch(svMediaProxyBase() + '/health', { method:'GET' })
+    .then(function(r){ return !!r && r.ok; }).catch(function(){ return false; });
+}
 /* 探测视频源是否允许 canvas 读取（CORS）：不允许则不能烧字幕进画面 */
 function svProbeCors(url){
   return new Promise(function(res){
@@ -14078,8 +14099,8 @@ function svProbeCors(url){
         }catch(e){ fin(false); }
       };
       v.onerror = function(){ fin(false); };
-      setTimeout(function(){ fin(false); }, 10000);
-      v.src = url; v.load();
+      setTimeout(function(){ fin(false); }, 20000);
+      v.src = svProxyMediaUrl(url); v.load();
     }catch(e){ res(false); }
   });
 }
@@ -14102,11 +14123,19 @@ function svExportMp4(){
   return probe.then(function(corsOK){
     if(!corsOK){
       w._exporting = false;
-      w.status = '视频源不允许浏览器读取画面（CORS），无法在浏览器内烧录字幕；已改为导出字幕包，请用剪映合成';
-      renderShortVideo();
-      toast('视频源不允许浏览器合成（CORS），已改为导出字幕包 + 剪映方案');
-      svExportPackage();
-      return false;
+      return svMediaProxyAlive().then(function(alive){
+        if(!alive){
+          w.status = '本地媒体代理未启动：请在项目目录运行 node agnes-proxy.js，启动后重试 ⑥ 导出 MP4';
+          renderShortVideo();
+          toast('本地媒体代理未启动，请先运行 node agnes-proxy.js，再重试 ⑥ 导出 MP4');
+          return false;
+        }
+        w.status = '视频源不允许浏览器读取画面（CORS），无法在浏览器内烧录字幕；已改为导出字幕包，请用剪映合成';
+        renderShortVideo();
+        toast('视频源不允许浏览器合成（CORS），已改为导出字幕包 + 剪映方案');
+        svExportPackage();
+        return false;
+      });
     }
     return svBuildTrack().then(function(track){
       var canvas = document.createElement('canvas');
@@ -14177,7 +14206,7 @@ function svExportMp4(){
               requestAnimationFrame(fb);
             })();
           };
-          video.src = seg.vidURL || svDemoImage(seg.i, shot);
+          video.src = seg.vidURL ? svProxyMediaUrl(seg.vidURL) : svDemoImage(seg.i, shot);
           video.load();
         }).then(function(){ return playSeg(k + 1); });
       }

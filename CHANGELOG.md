@@ -2,6 +2,20 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.93] - 2026-12-30
+
+> **打通短文成片浏览器内一键导出 MP4：本地代理新增视频媒体转发，解除 Agnes 视频直链的 CORS 限制。**
+
+### Added
+- `agnes-proxy.js` 新增 `/media?url=<绝对视频地址>` 路由：流式转发（不缓冲整文件到内存）、透传 `Range` / `Content-Range` / `Accept-Ranges` / `Content-Type`、补 `Access-Control-Allow-Origin: *` 与 `Access-Control-Expose-Headers`；仍仅监听 `127.0.0.1`。启动提示同步列出该路由。
+
+### Changed
+- `src/shortvideo.js` 新增 `svMediaProxyBase` / `svProxyMediaUrl` / `svMediaProxyAlive`：默认指向 `http://127.0.0.1:8787`，若 `cfg.agnesBase` 指向其它本机代理端口则自动跟随；对绝对视频直链包装为 `/media?url=`，幂等、不包装 `data:` / 相对路径，不影响线上页与既有 API 配置。
+- `svProbeCors` 与 `svExportMp4` 的 `playSeg` 统一走代理 URL；探测超时 10s → 20s。
+- `svExportMp4` 探测失败时先查代理是否在线：未启动则明确提示「运行 node agnes-proxy.js 后重试」，不再误报 CORS 并静默降级为字幕包。
+- 视频片段自身音轨仍静音（部分片段无声属模型输出不确定性），成片配音统一来自第 ④ 步 TTS 整轨 `svBuildTrack()`。
+- 脚本版本号递增至 `?v=2.93`。新增 `_test_svproxy.js` 真机浏览器专项（14 条）：实测原始直链 canvas 不可读、代理后 `svProbeCors` 通过、⑥ 真机录制下载 `.mp4`。
+
 ## [v2.92] - 2026-12-30
 
 > **修复短文成片「▶ 预览成片」点击无反应：预览舞台 DOM id 与 JS 引用不一致。**
