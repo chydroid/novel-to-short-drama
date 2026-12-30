@@ -2,6 +2,18 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 风格记录。
 
+## [v2.92] - 2026-12-30
+
+> **修复短文成片「▶ 预览成片」点击无反应：预览舞台 DOM id 与 JS 引用不一致。**
+
+### Fixed
+- 根因：`src/shortvideo.js` 的 `buildShortVideoShell` 生成预览舞台 `id="sv-stage"`（且切作品/切剧目函数 `$('sv-stage')` 也用此名），但 `svPreview`、`svSubStyle`、`svRenderPv` 三处误写成 `$('svStage')`；点击「▶ 预览成片」第一行即抛 `TypeError: Cannot read properties of null (reading 'style')`，舞台不显示、播放控件未初始化，表现为「点了没反应」。
+- 三处统一改为 `$('sv-stage')`；`svPreview` 显示舞台后调用 `scrollIntoView({ block:'center' })` 自动滚入视野，避免舞台在按钮下方较远导致「看不到变化」。
+- 脚本版本号递增至 `?v=2.92`。真机浏览器诊断验证：点击后舞台显示、占位画面/字幕/时间轴正常、播放推进；`_test_shortvideo.js` 78/0、`_e2e.js` 301/0、`node build.mjs` 通过。
+
+### Notes
+- 「⑥ 导出 MP4」下载 `_合成清单.txt` + `.srt` 是既有降级设计而非报错：① 尚无已生成视频片段（未成功完成 ⑤）时弹确认后导出字幕包；② 已生成视频但 `svProbeCors` 探测失败（Agnes 视频直链缺 CORS 头 / 加载超时）时自动降级为字幕包 + 剪映方案。浏览器内直接烧录字幕并导出 MP4 需要视频源允许跨域读取画面。
+
 ## [v2.90] - 2026-12-22
 
 > **三条链路限流冷却彻底统一：账号级冷却下沉到 Agnes 唯一出口，小说生成短剧补齐缺口，与短文成片、睡前故事共用同一份冷却状态。**

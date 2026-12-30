@@ -14231,13 +14231,15 @@ function svPreview(){
   if(!w || !w.shots.length){ toast('请先自动拆镜'); return; }
   var tl = svTimeline(), acc = tl.length ? tl[tl.length - 1].t1 : 0;
   SVP = { tl:tl, total:acc, playing:false, pausedAt:0, startWall:0, raf:null, mode:svCurSubMode(), shown:-1 };
-  $('svStage').style.display = 'block';
+  var stage = $('sv-stage');
+  stage.style.display = 'block';
+  if(stage.scrollIntoView){ try{ stage.scrollIntoView({ behavior:'smooth', block:'center' }); }catch(e){} }
   svSubStyle();
   svRenderPv(0, true);
   svUpdatePvUI(0);
 }
 function svSubStyle(){
-  var stage = $('svStage'), h = stage ? (stage.clientHeight || 600) : 600;
+  var stage = $('sv-stage'), h = stage ? (stage.clientHeight || 600) : 600;
   var el = $('svSub'); if(!el) return;
   var size = Math.max(8, Math.min(48, num(cfg.subSize) || 14));
   var margin = Math.max(0, num(cfg.subMargin) || 36);
@@ -14262,7 +14264,7 @@ function svRenderPv(e, force){
   var seg = svCurAt(e || 0);
   if(!force && SVP.shown === seg.i) return;
   SVP.shown = seg.i;
-  var vid = $('svVid'), img = $('svImg'), box = $('svStage');
+  var vid = $('svVid'), img = $('svImg'), box = $('sv-stage');
   var shot = seg.s;
   if(seg.vidURL){
     vid.src = seg.vidURL; vid.style.display = 'block'; img.style.display = 'none';
